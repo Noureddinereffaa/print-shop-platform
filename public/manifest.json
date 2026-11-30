@@ -1,0 +1,11 @@
+{
+  "name": "منصة إدارة طلبات المطبعة",
+  "short_name": "المطبعة",
+  "start_url": "/impression",
+  "display": "standalone",
+  "dir": "rtl",
+  "lang": "ar",
+  "background_color": "#f8fafc",
+  "theme_color": "#e11d48",
+  "icons": []
+}

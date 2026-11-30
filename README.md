@@ -6,25 +6,29 @@
 
 | المسار | الوصف |
 |---|---|
-| docs/plan.md | خطة البناء الكاملة (13 قسماً): تحليل الملفين، نموذج البيانات، دورة المخزون، الصفحات، الإشعارات، الأدوار، مراحل البناء، معايير القبول، خطة الإطلاق، خارطة التحكم الكامل |
-| docs/build-prompt.md | البرومبت الرئيسي الجاهز لأدوات البناء (Lovable / Bolt / Cursor / Claude Code) |
-| supabase/schema.sql | مخطط قاعدة البيانات الكامل: الجداول، الأنواع، دفتر الحركات، الفهارس، وسياسات RLS |
-| src/types.ts | أنواع البيانات الأساسية |
-| src/lib/utils.ts | البحث التقريبي العربي/الفرنسي، التنسيق، أسماء الأشهر، أنماط الحالات |
-| src/lib/bom.ts | محرك حساب الاستهلاك من الوصفة (لكل وحدة / Yield / مساحة / ثابت) |
-| src/data/seed.ts | بيانات البذر من لقطات الملفين (أرقام تجريبية) |
-| src/components/AutoComplete.tsx | مكوّن الإدخال الذكي |
-| src/components/ListEditor.tsx | محرر القوائم لصفحة الإعدادات |
-| demo/print-shop-demo.tsx | النموذج الحي الموحّد (React + Tailwind) الذي تُستمد منه الوحدات أعلاه |
+| docs/plan.md | خطة البناء الكاملة (13 قسماً) |
+| docs/build-prompt.md | البرومبت الرئيسي لأدوات البناء |
+| supabase/schema.sql | مخطط قاعدة البيانات الكامل: جداول، أنواع، Views لدفتر الحركات، فهارس، RLS |
+| src/ | وحدات المنطق المستمدة من النموذج الحي: types, lib (utils, bom), data (seed), components |
+| demo/print-shop-demo.tsx | النموذج الحي الموحّد (مرجع المنطق والواجهة) |
+| app/ | تطبيق Next.js الإنتاجي (App Router, RTL, PWA) |
+| lib/supabase.ts | عميل Supabase |
 
-## التقنيات المستهدفة
+## التشغيل
 
-Next.js + TypeScript + Tailwind، Supabase (Postgres, Auth, Realtime, Storage, Row Level Security)، Web Push، PWA عربية RTL.
+```bash
+npm install
+cp .env.example .env.local   # ثم املأ مفاتيح Supabase
+npm run dev
+```
+
+وقاعدة البيانات: نفّذ supabase/schema.sql في SQL Editor داخل مشروع Supabase.
 
 ## حالة المشروع
 
 - [x] تحليل ملفي Excel (من لقطات الشاشة وتأكيد المدير)
-- [x] نموذج حي تفاعلي كامل (الصفحات الثلاث + مهامي + الإعدادات + محرر BOM + محرك الأتمتة)
-- [x] إعادة هيكلة الكود إلى وحدات src منظمة + مخطط Supabase
-- [ ] النسخة الإنتاجية (مراحل البناء السبع في docs/plan.md)
+- [x] نموذج حي تفاعلي كامل
+- [x] إعادة هيكلة الكود إلى وحدات src + مخطط Supabase
+- [x] هيكل مشروع Next.js الإنتاجي (App Router + PWA manifest)
+- [ ] توصيل الصفحات بSupabase (مراحل البناء 1-6 في docs/plan.md)
 - [ ] استكمال بيانات ورقة Stock من الملفين الأصليين
