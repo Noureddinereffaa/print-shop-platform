@@ -16,6 +16,7 @@ interface Line {
   infographe?: string; serigraphe?: string; photographer?: string;
   technique: Technique; productId?: string; articleText: string; qty: number; etat: Etat;
   urgent?: boolean; remarque?: string; sac?: Sac; origin: "impression" | "serigraphie";
+  needsApproval?: boolean;
   lastEdit?: string;
 }
 interface Move { id: string; at: string; item: string; dir: "in" | "out" | "reserve" | "unreserve"; qty: number; reason: string; lineId?: string; user: string; }
@@ -287,6 +288,10 @@ export default function App() {
       id: nid(), at: now(), item: c.item, dir: dirMap[action], qty: c.need,
       reason: `${reasonMap[action]}: ${line.articleText} × ${line.qty}`, lineId: line.id, user,
     })), ...m]);
+    if (action === "consume" && autoRules.lowStockNotify) {
+      const lows = cons.filter((c) => { const s = stockById(c.item); return s.qty - c.need <= s.min; });
+      if (lows.length) setNotifs((n) => [{ id: nid(), to: "المدير", title: "تنبيه مخزون", body: "بلوغ الحد الأدنى: " + lows.map((c) => stockById(c.item).name).join("، "), read: false, at: "الآن" }, ...n]);
+    }
   };
   const returnConsumed = (line: Line, user: string) => {
     const p = productById(line.productId);
@@ -302,6 +307,7 @@ export default function App() {
   const setEtat = (id: string, etat: Etat) => {
     const line = lines.find((l) => l.id === id);
     if (!line || line.etat === etat) return;
+    if (etat === "En cours" && line.needsApproval && role !== "مدير") { toast("⏳ الطلب بانتظار موافقة المدير"); return; }
     if (etat === "En cours" && line.etat === "En attente" && rules.consumeOnEnCours) applyConsumption(line, "consume", role === "مدير" ? "المدير" : line.serigraphe || line.infographe || "النظام");
     if (etat === "Annulé" && rules.restoreOnCancel) {
       if (line.etat === "En attente") applyConsumption(line, "release", "المدير");
@@ -352,11 +358,13 @@ export default function App() {
       infographe: form.infographe, serigraphe: form.technique === "Sérigraphie" ? form.serigraphe : undefined,
       photographer: photographes[0] ?? "Nabil", technique: productId ? productById(productId)!.technique : form.technique,
       productId, articleText, qty: formQty, etat: "En attente", urgent: form.urgent, remarque: form.remarque || undefined,
+      needsApproval: autoRules.qtyApproval && formQty > autoRules.qtyThreshold,
       sac: form.technique === "Sérigraphie" ? { type: form.sacType, taille: form.sacTaille, couleur: form.sacCouleur, printColor: form.sacPrintColor, nbCouleurs: form.nbCouleurs } : undefined,
       origin, lastEdit: `${role} • ${now()}`,
     };
     setLines((ls) => [newLine, ...ls]);
     if (rules.reserveOnCreate) applyConsumption(newLine, "reserve", "Reffaa");
+    if (autoRules.urgentNotify && form.urgent) setNotifs((n) => [{ id: nid(), to: "المدير", title: "طلب Urgent جديد", body: newLine.client + " — " + newLine.articleText + " × " + newLine.qty, read: false, at: "الآن" }, ...n]);
     logAudit(`${role}: طلب جديد ${newLine.articleText} × ${newLine.qty} لـ ${newLine.client} (حجز الكميات)`);
     toast("أُضيف السطر وحُجزت الكميات (En attente)");
     setForm({ ...form, client: "", articleText: "", qty: "", productId: undefined, urgent: false, remarque: "" });
@@ -391,6 +399,7 @@ export default function App() {
   const [remarquePresets, setRemarquePresets] = useState(REMARQUE_PRESETS);
   const [rules, setRules] = useState({ reserveOnCreate: true, consumeOnEnCours: true, restoreOnCancel: true, reminderHours: 24 });
   const [selProduct, setSelProduct] = useState<string | null>(null);
+  const [autoRules, setAutoRules] = useState({ urgentNotify: true, qtyApproval: true, lowStockNotify: true, qtyThreshold: 1000 });
   const chColor = (n: string) => channels.find((c) => c.name === n)?.color ?? "#94a3b8";
   const markPhoto = (id: string) => { setUploadedPhotos((u) => [...u, id]); toast("سُجلت الصور/الفيديو لهذا الطلب"); logAudit(`${role}: رفع Video/Photo (${id})`); };
 
@@ -630,6 +639,9 @@ export default function App() {
                         {l.articleText}
                         {l.urgent && <span className="mr-1 rounded bg-red-100 px-1 text-[10px] font-bold text-red-700">Urgent</span>}
                         {carried(l) && l.month === month && <span className="mr-1 rounded bg-amber-100 px-1 text-[10px] font-bold text-amber-700">مُرحَّل</span>}
+                        {l.needsApproval && (role === "مدير"
+                          ? <button onClick={() => { setLines((ls) => ls.map((x) => x.id === l.id ? { ...x, needsApproval: false } : x)); logAudit("مدير: موافقة على " + l.articleText + " × " + l.qty); toast("تمت الموافقة على الطلب"); }} className="mr-1 rounded bg-purple-100 px-1 text-[10px] font-bold text-purple-700">⏳ موافقة — اضغط للاعتماد</button>
+                          : <span className="mr-1 rounded bg-purple-100 px-1 text-[10px] font-bold text-purple-700">⏳ بانتظار موافقة المدير</span>)}
                       </td>
                       <td className="px-2 py-1.5">
                         {role === "مدير" && l.etat === "En cours" ? (
@@ -852,26 +864,3 @@ export default function App() {
                   <div className="space-y-2">{late.map((l) => <Card key={l.id} l={l} />)}{late.length === 0 && <div className="rounded-xl bg-white p-4 text-center text-xs text-slate-400">لا متأخرات</div>}</div>
                 </div>
                 <div>
-                  <div className="mb-2 rounded-xl bg-green-100 px-3 py-1.5 text-sm font-bold text-green-800">منتهي حديثاً ({mine.filter((l) => l.etat === "Finie").length})</div>
-                  <div className="space-y-2">{done.map((l) => <Card key={l.id} l={l} />)}</div>
-                </div>
-              </div>
-            </div>
-          );
-        })()}
-
-        {/* ============ SETTINGS ============ */}
-        {activePage === "settings" && (
-          <div className="space-y-4">
-            <div className="rounded-2xl bg-gradient-to-l from-rose-600 to-fuchsia-700 p-4 text-white">
-              <div className="text-lg font-black">⚙ لوحة التحكم الكاملة</div>
-              <div className="text-xs opacity-90">كل ما تعدله هنا ينعكس فوراً على الصفحات والنماذج والإشعارات — بلا برمجة</div>
-            </div>
-
-            <div className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
-              <div className="mb-2 text-sm font-bold">القنوات (Page) وألوانها</div>
-              <div className="space-y-2">
-                {channels.map((c, i) => (
-                  <div key={i} className="flex items-center gap-2">
-                    <input type="color" value={c.color} onChange={(e) => setChannels(channels.map((x, j) => j === i ? { ...x, color: e.target.value } : x))} className="h-9 w-12 cursor-pointer rounded-lg border border-slate-300" />
-                    <input value={c.name} onChange={(e) => setChannels(channels.map((x, j) => j === i ? { ...x, name: e.target.value } : x))} className="flex-1 rounded-lg border border-slate-300 px-2 py-1.5 text-sm" />
