@@ -1,0 +1,205 @@
+# كتالوج منتجات الوسيط (Sous-traitant) — مستخرج من Liste de prix des sous-traitant.pdf
+# الأعمدة: categorie;article;prix_da;condition;note
+# الشرط: "min N" = حد أدنى بالقطع | "depuis N" = سعر لذلك الشريط وما فوق | "par_unite" = سعر لكل وحدة
+A;Agenda bureau 600da;570;UV / Sérigraphie;
+A;Agenda bureau seinture 700da;670;UV / Sérigraphie;
+A;Agendas journalier 850da;820;UV / Sérigraphie;
+A;Agenda journalier seinture 950da;920;UV / Sérigraphie;
+A;Agendas bureau Grand 950da;920;UV / Sérigraphie;
+A;Agenda bureau seinture Grand 1050da;1020;UV / Sérigraphie;
+A;Autocollant PVC + découpe;1000;par m²;+1300 Da/m² (نسختان سعرية)
+A;Autocollant papier sans pelliculage;120;par feuille;
+A;Autocollant papier avec pelliculage;150;par feuille;
+A;Bach;1000;par m²;
+B;Bloc notes 50p A6 intérieur couleur;180;depuis 50 pcs;145@100 130@200 120@300 110@1000
+B;Bloc notes 50p A6 intérieur noir&blanc;145;depuis 50 pcs;110@100 95@200 85@300 75@1000
+B;Bloc notes 50p A5 intérieur couleur + socle imprimé;330;depuis 50 pcs;270@100 240@200 220@300 200@1000
+B;Bloc notes 50p A5 intérieur noir&blanc + socle imprimé;250;depuis 50 pcs;220@100 200@200 180@300 160@1000
+B;Bon de livraison simple 40F A6 papier ordinaire;140;depuis 50 pcs;130@100 110@300 90@1000
+B;Bon de livraison NCR 40F rouge/blanc A6;240;depuis 50 pcs;230@100 210@300 170@1000
+B;Bon de livraison simple 40F A5;220;depuis 50 pcs;200@100 160@300 140@1000
+B;Bon de livraison simple 40F DL (10/21cm);150;depuis 50 pcs;140@100 120@300 90@1000
+B;Bon de livraison simple 40F A4;380;depuis 50 pcs;360@100 330@300 290@1000
+B;Carnet d'entretien A6 25F (10/15cm);150;depuis 50 pcs;130@100 110@300 90@1000 75@3000
+B;Carnet d'entretien A5 25F (15/21cm);180;depuis 50 pcs;160@100 140@300 120@1000 105@3000
+B;Carnet de glycémie / contrôle tension 60F Recto (10/21cm);180;depuis 50 pcs;170@100 160@200 145@300 125@1000
+B;Calendrier mural simple;170;min 50 pcs;
+B;Calendrier mural 12;440;min 50 pcs;
+B;Calendrier mural 06;360;min 50 pcs;
+B;Calendrier chevalet spirale 15*21 Recto;450;min 50 pcs;
+B;Calendrier chevalet spirale 15*21 Recto/Verso;560;min 50 pcs;
+B;Calendrier mini chevalet Recto;300;min 50 pcs;
+B;Calendrier mini chevalet Recto/Verso;410;min 50 pcs;
+B;Calendrier chevalet bloc note Recto;480;min 50 pcs;
+B;Calendrier chevalet bloc note Recto/Verso;590;min 50 pcs;
+B;Calendrier chevalet simple;130;min 50 pcs;
+B;Calendrier sous mains 350g Recto;160;min 50 pcs;
+B;Calendrier sous mains 350g Recto/Verso;190;min 50 pcs;
+B;Calendrier sous mains gri-gri Recto;360;min 50 pcs;
+B;Calendrier sous mains gri-gri Recto/Verso;470;min 50 pcs;
+B;Carte visite sans pelliculage Recto;9;min 300 pcs identiques;
+B;Carte visite sans pelliculage Recto/Verso;10;min 300 pcs identiques;
+B;Carte visite avec pelliculage Mat/Brillant Recto;11;min 300 pcs identiques;
+B;Carte visite avec pelliculage Mat/Brillant Recto/Verso;12;min 300 pcs identiques;
+B;Carte visite 3D 700G;20;min 1000 pcs identiques;
+B;Carte visite 3D 800G;23;min 1000 pcs identiques;
+B;Carte visite VIP 700G;28;min 1000 pcs identiques;
+B;Carte visite VIP+3D Papier 700g;30;min 1000 pcs identiques;
+B;Carte visite VIP Recto + 3D Verso Papier 700g;24;min 500 pcs identiques;
+B;Carte visite glacée Recto;11;min 300 pcs identiques;
+B;Carte visite glacée Recto/Verso;14;min 300 pcs identiques;
+B;Carte visite PVC Transparent Normal;45;min 500 pcs identiques;
+B;Carte visite PVC Transparent avec Dorure;56;min 500 pcs identiques;
+B;Carte visite PVC Recto;38;min 100 pcs identiques;
+B;Carte visite PVC Recto/Verso;48;min 100 pcs identiques;
+B;Carte visite CANAR 900G 500P;110;par commande;
+B;Carte visite CANAR 900G 1000P;90;par commande;
+B;Carte visite super VIP 1200G 500P;140;par commande;
+B;Carte visite super VIP 1200G 1000P;110;par commande;
+B;Carte visite LUXURY papier noir 600G 500P;120;par commande;
+B;Carte visite LUXURY papier noir 600G 1000P;100;par commande;
+B;Cartes Parfumées Normales 1000;42000;par commande;78000@2000 117000@3000 185000@5000
+B;Cartes Parfumées VIP 1000;46000;par commande;87000@2000 124000@3000 205000@5000 360000@10000
+B;Casquette;650;depuis 5 pcs;570@50
+B;Canva;1700;par pièce;
+B;Chemise simple 150G Recto sans pelliculage;130;min 50 pcs;
+B;Chemise simple 150G Recto/Verso sans pelliculage;155;min 50 pcs;
+B;Chemise simple 150G Recto avec pelliculage;145;min 50 pcs;
+B;Chemise simple 250G Recto sans pelliculage;150;min 50 pcs;
+B;Chemise simple 250G Recto/Verso sans pelliculage;175;min 50 pcs;
+B;Chemise simple 250G Recto avec pelliculage;165;min 50 pcs;
+B;Chemise simple 250G Recto/Verso avec pelliculage;205;min 50 pcs;
+B;Chemise simple 350G Recto sans pelliculage;165;min 50 pcs;
+B;Chemise simple 350G Recto/Verso sans pelliculage;195;min 50 pcs;
+B;Chemise simple 350G Recto avec pelliculage;180;min 50 pcs;
+B;Chemise simple 350G Recto/Verso avec pelliculage;225;min 50 pcs;
+B;Chemise à rabat simple 500P Recto;95;depuis 500 pcs;80@1000 70@2000 60@3000
+B;Chemise à rabat simple 500P Recto/Verso;105;depuis 500 pcs;95@1000 90@2000 80@3000
+B;Chemise à rabat Spéciale 500P Recto;115;depuis 500 pcs;100@1000 90@2000 85@3000
+B;Chemise à rabat Spéciale 500P Recto/Verso;125;depuis 500 pcs;110@1000 100@2000 90@3000
+D;Dépliant numérique 250G A5 (21/15) sans pelliculage;47;min 100 pcs;
+D;Dépliant numérique 250G A5 (21/15) avec pelliculage;52;min 100 pcs;
+D;Dépliant numérique 250G A4 (21/29.7) sans pelliculage;77;min 100 pcs;
+D;Dépliant numérique 250G A4 (21/29.7) avec pelliculage;87;min 100 pcs;
+D;Dépliant numérique 250G (21*45) sans pelliculage;147;min 100 pcs;
+D;Dépliant numérique 250G (21*45) avec pelliculage;167;min 100 pcs;
+D;Dépliant numérique 250G A3 (32*48) sans pelliculage;167;min 100 pcs;
+D;Dépliant numérique 250G A3 (32*48) avec pelliculage;187;min 100 pcs;
+D;Dépliant OFFSET 250G A5 sans pelliculage;18;min 2000 pcs;
+D;Dépliant OFFSET 250G A5 avec pelliculage;23;min 2000 pcs;
+D;Dépliant OFFSET 250G A4 sans pelliculage;33;min 2000 pcs;
+D;Dépliant OFFSET 250G A4 avec pelliculage;41;min 2000 pcs;
+D;Dépliant OFFSET 250G (21*45) sans pelliculage;38;min 1000 pcs;
+D;Dépliant OFFSET 250G (21*45) avec pelliculage;47;min 1000 pcs;
+D;Dépliant OFFSET 250G A3 sans pelliculage;48;min 1000 pcs;
+D;Dépliant OFFSET 250G A3 avec pelliculage;61;min 1000 pcs;
+D;Desk PVC carré;23000;par pièce;
+D;Desk PVC oval;26000;par pièce;
+D;Desk MDF oval;29000;par pièce;
+D;Drapeau inox normal;1600;par pièce;
+D;Drapeau inox double;2000;par pièce;
+D;Drapeau cristal normal;2000;par pièce;
+D;Drapeau cristal double;2400;par pièce;
+D;Drapeau Grand normal (1,5*1 m);19000;par pièce;
+E;Enveloppe F10 (114*162mm);21;depuis 500 pcs;18@1000
+E;Enveloppe F15 (111*220mm);24;depuis 500 pcs;21@1000
+E;Enveloppe F16 (162*229mm);27;depuis 500 pcs;23@1000
+E;Enveloppe F23 (229*324mm);48;depuis 500 pcs;43@1000
+E;Enveloppe F24 (260*328mm);53;depuis 500 pcs;48@1000
+E;Enveloppe F26 (280*365mm);58;depuis 500 pcs;53@1000
+F;Flag modèle X 2,8*0,5;14000;par pièce;
+F;Flag modèle X 3,3*0,6;16500;par pièce;
+F;Flag modèle X 4,4*0,7;20000;par pièce;
+F;Flag modèle Bidon 2,8*0,5;16500;par pièce;
+F;Flag modèle Bidon 3,3*0,6;19500;par pièce;
+F;Flag modèle Bidon 4,4*0,7;24000;par pièce;
+F;Flag modèle Bidon 5,4*0,8;30000;par pièce;
+F;Flag Cartable 1*0,4;16000;par pièce;
+F;Flyer numérique 150G A6 (10*15) recto;13;min 100 pcs;
+F;Flyer numérique 150G A6 recto/verso;16;min 100 pcs;
+F;Flyer numérique 150G DL (10*21) recto;20;min 100 pcs;
+F;Flyer numérique 150G DL recto/verso;25;min 100 pcs;
+F;Flyer numérique 150G A5 (15*21) recto;31;min 100 pcs;
+F;Flyer numérique 150G A5 recto/verso;38;min 100 pcs;
+F;Flyer numérique 150G A4 (21*29.7) recto;63;min 100 pcs;
+F;Flyer numérique 150G A4 recto/verso;78;min 100 pcs;
+F;Flyer numérique 150G A3 (32*48) recto;128;min 100 pcs;
+F;Flyer numérique 150G A3 recto/verso;158;min 100 pcs;
+F;Flyer OFFSET 150G A6 recto;7;min 3000 pcs;
+F;Flyer OFFSET 150G A6 recto/verso;8;min 3000 pcs;
+F;Flyer OFFSET 150G DL recto;10;min 2000 pcs;
+F;Flyer OFFSET 150G DL recto/verso;12;min 2000 pcs;
+F;Flyer OFFSET 150G A5 recto;13;min 2000 pcs;
+F;Flyer OFFSET 150G A5 recto/verso;15;min 2000 pcs;
+F;Flyer OFFSET 150G A4 recto;25;min 1000 pcs;
+F;Flyer OFFSET 150G A4 recto/verso;30;min 1000 pcs;
+F;Flyer OFFSET 150G A3 recto;35;min 1000 pcs;
+F;Flyer OFFSET 150G A3 recto/verso;40;min 1000 pcs;
+G;Gourde simple;780;min 50 pcs;
+G;Gourde smart;1500;min 50 pcs;
+M;Macaron 4,5;70;min 30 pcs identiques;
+N;Note Book UV / Sérigraphie;620;par pièce;
+O;One way;1000;par pièce;
+P;Pins 1,6;75;min 30 pcs identiques;
+P;Pins 2,3;120;min 30 pcs identiques;
+P;Pins 2,8;150;min 30 pcs identiques;
+P;Pochette carte chiffa légère;26;depuis 250 pcs;22@500 20@1000
+P;Pochette carte chiffa moyenne;30;depuis 250 pcs;24@500 22@1000
+P;Porte billet d'avion simple sans pelliculage;31;depuis 1000 pcs;29@2000 25@4000 23@8000 20@10000
+P;Porte billet d'avion simple avec pelliculage;36;depuis 1000 pcs;33@2000 30@4000 27@8000 23@10000
+P;Porte billet d'avion découpe sans pelliculage;34;depuis 1000 pcs;31@2000 28@4000 26@8000 22@10000
+P;Porte billet d'avion découpe avec pelliculage;41;depuis 1000 pcs;37@2000 34@4000 31@8000 26@10000
+P;Porte billet d'avion découpe Spéciale sans pelliculage;43;depuis 1000 pcs;38@2000 33@4000 31@8000 26@10000
+P;Porte billet d'avion découpe Spéciale avec pelliculage;48;depuis 1000 pcs;44@2000 38@4000 35@8000 31@10000
+P;Porte clé métal recto;260;par pièce;
+P;Porte clé métal recto/verso;310;par pièce;
+P;Porte clé plexi recto;160;par pièce;
+P;Porte clé plexi recto/verso;210;par pièce;
+P;Porte carte visite UV / Sérigraphie;500;par pièce;
+R;Roll UP 20/30;4000;par pièce;
+R;Roll UP 85/200;10000;par pièce;
+R;Roll UP 100/200;12000;par pièce;conception 2000/3000 Da
+R;Roll UP 120/200;15000;par pièce;
+R;Roll UP 150/200;18000;par pièce;
+R;Roll UP 200/200;25000;par pièce;
+R;Roll UP 240/200;29000;par pièce;
+R;Sac plastique 20/30;22;depuis 200 pcs;15@500 13@1000
+R;Sac plastique 30/40;28;depuis 200 pcs;21@500 19@1000
+R;Sac plastique 40/50;33;depuis 200 pcs;27@500 24@1000
+R;Sac plastique 50/60;37;depuis 200 pcs;33@500 31@1000
+R;Sac d'expédition 20/30;32;depuis 200 pcs;19@500 17@1000
+R;Sac d'expédition 30/40;37;depuis 200 pcs;25@500 23@1000
+R;Sac d'expédition 40/50;42;depuis 200 pcs;31@500;
+S;Sac d'expédition 40/50 (1000 pcs);28;à 1000 pcs;Noir +20 Da
+S;Sac kraft Marron 20/25;57;depuis 200 pcs;53@500 50@1000
+S;Sac kraft Marron 24/28;65;depuis 200 pcs;61@500 58@1000
+S;Sac kraft Marron 28/33;77;depuis 200 pcs;73@500 69@1000
+S;Sac kraft Marron 45/33;82;depuis 200 pcs;78@500 75@1000
+S;Sac kraft Marron 45/43;87;depuis 200 pcs;82@500 79@1000
+S;Sac rigide Blanc 14/18;67;depuis 200 pcs;64@500 61@1000
+S;Sac rigide Blanc 17/24;72;depuis 200 pcs;69@500 66@1000
+S;Sac rigide Blanc 25/37;112;depuis 200 pcs;109@500 106@1000
+S;Sac rigide Blanc 32/45;175;depuis 200 pcs;172@500 168@1000
+S;Sac rigide Blanc 35/50;182;depuis 200 pcs;178@500 175@1000
+S;Sac rigide OFFSET 11/16 500P;90;depuis 500 pcs;80@1000 70@5000
+S;Sac rigide OFFSET 16/22 500P;110;depuis 500 pcs;100@1000 90@5000
+S;Sac rigide OFFSET 25/37 500P;125;depuis 500 pcs;115@1000 100@5000
+S;Sac rigide OFFSET 35/50 500P;190;depuis 500 pcs;180@1000 170@5000
+S;Shop simple;450;min 50 pcs;
+S;Shop noir;550;min 50 pcs;
+S;Shop transparent;600;min 50 pcs;
+S;Snap Up scratch 2,30*3;90000;par pièce;
+S;Stylo simple sublimation;80;min 50 pcs;
+S;Stylo simple UV;85;min 50 pcs;
+S;Stylo Luxe UV;190;min 50 pcs;
+T;Tapis de souris;360;min 50 pcs;+60 Da pour impression Argent ou Doré
+T;T-shirt demi manche col rond;1600;depuis 5 pcs;1300@50 (سعر الشريحة)
+T;T-shirt manche longue col rond;2000;depuis 5 pcs;1800@50
+T;T-shirt demi manche Polo;1800;depuis 5 pcs;1600@50
+T;T-shirt manche longue Polo;2200;depuis 5 pcs;2000@50
+T;Tote bag Blanc recto;460;min 50 pcs;
+T;Tote bag Blanc recto/verso;500;min 50 pcs;
+T;Tote bag Couleur recto;650;min 50 pcs;
+T;Tote bag Couleur recto/verso;700;min 50 pcs;
+X;X-Banner 20/30;4000;par pièce;
+X;X-Banner 80/180;6500;par pièce;
