@@ -268,7 +268,7 @@ create policy assets_bucket_insert on storage.objects for insert
 drop policy if exists assets_bucket_update on storage.objects;
 create policy assets_bucket_update on storage.objects for update
   using (bucket_id = 'assets' and is_active_user()
-         and (owner_id = auth.uid() or is_manager()));
+         and (owner_id = auth.uid()::text or is_manager()));
 
 drop policy if exists assets_bucket_delete on storage.objects;
 create policy assets_bucket_delete on storage.objects for delete
