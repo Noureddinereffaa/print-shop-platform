@@ -190,7 +190,7 @@ begin
   elsif TG_OP = 'INSERT' then
     rec_new := to_jsonb(NEW);
     insert into audit_log(table_name, record_id, field, old_value, new_value, user_id)
-    values (TG_TABLE_NAME, rec_new->>'id', '__insert', null, rec_new::text, auth.uid());
+    values (TG_TABLE_NAME, (rec_new->>'id')::uuid, '__insert', null, rec_new::text, auth.uid());
     return NEW;
   end if;
   return null;
