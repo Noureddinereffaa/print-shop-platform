@@ -15,3 +15,6 @@ select p.id, p.name, coalesce((p.attributes_json->>'min_qty')::numeric, 0),
        (p.attributes_json->>'sous_traitant_cost')::numeric
 from products p
 where p.attributes_json->'price_tiers' is null or p.attributes_json->'price_tiers' = '[]'::jsonb;
+
+-- تفرّد اسم المنتج: يجعل on conflict do nothing فعالاً في أجزاء الكتالوج
+create unique index if not exists products_name_uk on products (name);
