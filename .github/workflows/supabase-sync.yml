@@ -1,0 +1,71 @@
+name: Supabase DB Sync
+
+# مزامنة تلقائية: أي ملف SQL يتغير في push إلى main يُنفَّذ على قاعدة بيانات Supabase
+# الملفات المنفذة سابقاً دون تغيير تُتخطى تلقائياً (تتبع بالبصمة في جدول _sql_migrations)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'supabase/parts/*.sql'
+
+concurrency:
+  group: supabase-db-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Detect changed SQL files
+        id: changed
+        run: |
+          BEFORE=${{ github.event.before }}
+          AFTER=${{ github.sha }}
+          if [[ "$BEFORE" == "0000000000000000000000000000000000000000" ]]; then
+            # أول push: كل الملفات
+            FILES=$(find supabase/parts -name '*.sql' | grep -v 00_reset | sort)
+          else
+            FILES=$(git diff --name-only --diff-filter=ACMR "$BEFORE" "$AFTER" -- 'supabase/parts/*.sql' | grep -v 00_reset | sort)
+          fi
+          # حماية: ملف التصفية 00_reset لا يُنفَّذ آلياً أبداً — يدوي فقط
+          echo "files=$FILES" >> $GITHUB_OUTPUT
+          echo "سيُنفَّذ:"; echo "$FILES"
+
+      - name: Apply SQL to Supabase
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          if [[ -z "${{ steps.changed.outputs.files }}" ]]; then
+            echo "لا تغييرات SQL — انتهى."; exit 0
+          fi
+          # جدول تتبع: بصمة كل ملف منفَّذ
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          create table if not exists _sql_migrations (
+            filename text primary key,
+            checksum text not null,
+            applied_at timestamptz not null default now()
+          );
+          SQL
+          FAIL=0
+          for f in ${{ steps.changed.outputs.files }}; do
+            HASH=$(md5sum "$f" | cut -d' ' -f1)
+            NAME=$(basename "$f")
+            APPLIED=$(psql "$SUPABASE_DB_URL" -tA -c "select checksum from _sql_migrations where filename='$NAME'")
+            if [[ "$APPLIED" == "$HASH" ]]; then
+              echo "تخطي $NAME (منفَّذ مسبقاً بنفس المحتوى)"; continue
+            fi
+            echo "▶ تنفيذ $NAME ..."
+            if psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f "$f"; then
+              psql "$SUPABASE_DB_URL" -c "insert into _sql_migrations(filename, checksum) values('$NAME','$HASH') on conflict (filename) do update set checksum=excluded.checksum, applied_at=now()"
+              echo "✔ نجح $NAME"
+            else
+              echo "✖ فشل $NAME — أوقف المزامنة"; FAIL=1; break
+            fi
+          done
+          exit $FAIL
