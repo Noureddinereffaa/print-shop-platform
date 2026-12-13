@@ -2,14 +2,22 @@
 
 -- order_lines: الكل يقرأ؛ الكتابة حسب الدور
 create policy order_lines_select on order_lines for select using (is_active_user());
+-- دوال وسيطة security definer: تفحص ملكية السطر دون تكرار RLS على order_lines
+create or replace function fn_line_allowed_for(p_line_id uuid) returns boolean as $
+  select exists (
+    select 1 from order_lines ol join orders o on o.id = ol.order_id
+    where ol.id = coalesce(
+            (select parent_line_id from order_lines where id = p_line_id),
+            p_line_id)
+      and o.commercial_id = auth.uid()
+      and o.etat not in ('finie','annule')
+  );
+$ language sql stable security definer set search_path = public;
+
 create policy order_lines_insert on order_lines for insert
   with check (
     current_role_of() in ('manager','commercial')
-    or exists (
-      select 1 from order_lines ol join orders o on o.id = ol.order_id
-      where ol.id = coalesce(order_lines.parent_line_id, order_lines.id)
-        and (is_manager() or (o.commercial_id = auth.uid() and o.etat not in ('finie','annule')))
-    )
+    or (current_role_of() in ('infographe','serigraphe') and fn_line_allowed_for(order_lines.id))
   );
 create policy order_lines_update on order_lines for update
   using (
