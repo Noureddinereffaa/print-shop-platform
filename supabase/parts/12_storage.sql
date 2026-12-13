@@ -26,3 +26,5 @@ create policy assets_bucket_delete on storage.objects for delete
 -- - الدوال security definer تتجاوز RLS عمداً للتسجيل الآلي.
 -- - تحديث المخزون = حركة جديدة في stock_moves دائماً.
 -- - عمود p256dh/auth في push_subscriptions: الحقل اسمه auth_token لتجنب التعارض.
+
+-- sync:1797149896261

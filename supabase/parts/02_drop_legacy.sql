@@ -11,3 +11,5 @@ begin
     execute format('drop policy if exists %I on %I.%I;', p.policyname, p.schemaname, p.tablename);
   end loop;
 end $$;
+
+-- sync:1797149880871

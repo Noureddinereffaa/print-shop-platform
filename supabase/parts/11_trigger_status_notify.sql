@@ -44,3 +44,5 @@ drop trigger if exists trg_notify_finished on order_lines;
 create trigger trg_notify_finished after update of etat on order_lines
   for each row when (NEW.etat = 'finie')
   execute function fn_notify_finished();
+
+-- sync:1797149893117

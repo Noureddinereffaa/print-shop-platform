@@ -35,3 +35,5 @@ begin
     execute format('create trigger trg_audit_%s after insert or update on %I for each row execute function fn_audit_row();', t, t);
   end loop;
 end $$;
+
+-- sync:1797149890218

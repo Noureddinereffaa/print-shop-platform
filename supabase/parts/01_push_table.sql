@@ -11,3 +11,5 @@ create table if not exists push_subscriptions (
   created_at timestamptz not null default now()
 );
 create index if not exists push_subs_user on push_subscriptions(user_id);
+
+-- sync:1797149877941

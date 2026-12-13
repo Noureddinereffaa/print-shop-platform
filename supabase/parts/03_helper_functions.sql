@@ -12,3 +12,5 @@ $$ language sql stable security definer set search_path = public;
 create or replace function is_active_user() returns boolean as $$
   select exists(select 1 from users where id = auth.uid() and active);
 $$ language sql stable security definer set search_path = public;
+
+-- sync:1797149884073

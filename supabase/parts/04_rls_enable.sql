@@ -13,3 +13,5 @@ begin
     execute format('alter table if exists %I enable row level security;', t);
   end loop;
 end $$;
+
+-- sync:1797149887137
