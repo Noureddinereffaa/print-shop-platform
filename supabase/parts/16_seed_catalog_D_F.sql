@@ -62,3 +62,5 @@ insert into products (name, default_technique, unit, category, status, attribute
 insert into products (name, default_technique, unit, category, status, attributes_json) values ('Flyer OFFSET 150G A3 recto/verso', 'Impression', 'pcs', 'F', 'approved', '{"sous_traitant_cost":40,"source":"Liste sous-traitant 2026","min_qty":1000,"condition":"min 1000 pcs"}') on conflict do nothing;
 
 commit;
+
+-- sync:1797149911622

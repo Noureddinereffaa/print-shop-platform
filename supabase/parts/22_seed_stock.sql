@@ -6,6 +6,8 @@
 -- ============================================================
 begin;
 
+create unique index if not exists stock_items_name_uk on stock_items (name);
+
 insert into stock_items (name, unit, min_qty, default_supplier, attributes_json) values
   -- الحبر والألواح (بدون ملف — تُدار من التطبيق)
   ('Encre noire (L)',           'L',      2,  null, '{"type": "encre"}'),
@@ -35,3 +37,5 @@ on conflict do nothing;
 
 commit;
 -- بعد التنفيذ: افتح تطبيق المخزون وأدخل الأرصدة الفعلية بحركات "دخول/Stock initial"
+
+-- sync:1797149926593

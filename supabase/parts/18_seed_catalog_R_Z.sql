@@ -51,3 +51,5 @@ insert into products (name, default_technique, unit, category, status, attribute
 insert into products (name, default_technique, unit, category, status, attributes_json) values ('X-Banner 80/180', 'Impression', 'pcs', 'X', 'approved', '{"sous_traitant_cost":6500,"source":"Liste sous-traitant 2026"}') on conflict do nothing;
 
 commit;
+
+-- sync:1797149917896

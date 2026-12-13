@@ -39,3 +39,5 @@ begin NEW.updated_at = now(); return NEW; end $$ language plpgsql;
 drop trigger if exists trg_touch_settings on settings;
 create trigger trg_touch_settings before update on settings
   for each row execute function fn_touch_updated_at();
+
+-- sync:1797149905276

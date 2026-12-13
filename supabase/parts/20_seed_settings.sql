@@ -11,3 +11,5 @@ insert into settings (key, value) values
 on conflict (key) do update set value = excluded.value;
 
 commit;
+
+-- sync:1797149923808

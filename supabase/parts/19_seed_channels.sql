@@ -12,3 +12,5 @@ insert into channels (name, color) values
 on conflict (name) do nothing;
 
 commit;
+
+-- sync:1797149920809

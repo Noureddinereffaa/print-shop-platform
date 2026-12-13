@@ -80,3 +80,5 @@ insert into products (name, default_technique, unit, category, status, attribute
 insert into products (name, default_technique, unit, category, status, attributes_json) values ('Chemise à rabat Spéciale 500P Recto/Verso', 'Impression', 'pcs', 'B', 'approved', '{"sous_traitant_cost":125,"source":"Liste sous-traitant 2026","min_qty":500,"condition":"depuis 500 pcs","price_tiers":[{"qty":1000,"price":110},{"qty":2000,"price":100},{"qty":3000,"price":90}]}') on conflict do nothing;
 
 commit;
+
+-- sync:1797149908668

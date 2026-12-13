@@ -25,3 +25,5 @@ insert into products (name, default_technique, unit, category, status, attribute
 insert into products (name, default_technique, unit, category, status, attributes_json) values ('Porte carte visite UV / Sérigraphie', 'Impression', 'pcs', 'P', 'approved', '{"sous_traitant_cost":500,"source":"Liste sous-traitant 2026"}') on conflict do nothing;
 
 commit;
+
+-- sync:1797149914914
