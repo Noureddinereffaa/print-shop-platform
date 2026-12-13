@@ -2,6 +2,7 @@ name: Supabase DB Sync
 
 # مزامنة تلقائية: أي ملف SQL يتغير في push إلى main يُنفَّذ على قاعدة بيانات Supabase
 # الملفات المنفذة سابقاً دون تغيير تُتخطى تلقائياً (تتبع بالبصمة في جدول _sql_migrations)
+# ملف التصفية 00_reset.sql مستثنى دائماً — يدوي فقط
 
 on:
   push:
@@ -23,28 +24,26 @@ jobs:
           fetch-depth: 0
 
       - name: Detect changed SQL files
-        id: changed
         run: |
-          BEFORE=${{ github.event.before }}
-          AFTER=${{ github.sha }}
+          BEFORE="${{ github.event.before }}"
+          AFTER="${{ github.sha }}"
           if [[ "$BEFORE" == "0000000000000000000000000000000000000000" ]]; then
-            # أول push: كل الملفات
-            FILES=$(find supabase/parts -name '*.sql' | grep -v 00_reset | sort)
+            # أول push: كل الملفات عدا التصفية
+            find supabase/parts -name '*.sql' ! -name '00_reset.sql' | sort > changed_files.txt
           else
-            FILES=$(git diff --name-only --diff-filter=ACMR "$BEFORE" "$AFTER" -- 'supabase/parts/*.sql' | grep -v 00_reset | sort)
+            git diff --name-only --diff-filter=ACMR "$BEFORE" "$AFTER" -- 'supabase/parts/*.sql' \
+              | grep -v '00_reset.sql' | sort > changed_files.txt || true
           fi
-          # حماية: ملف التصفية 00_reset لا يُنفَّذ آلياً أبداً — يدوي فقط
-          echo "files=$FILES" >> $GITHUB_OUTPUT
-          echo "سيُنفَّذ:"; echo "$FILES"
+          echo "سيُنفَّذ:"
+          cat changed_files.txt
 
       - name: Apply SQL to Supabase
         env:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
         run: |
-          if [[ -z "${{ steps.changed.outputs.files }}" ]]; then
+          if [[ ! -s changed_files.txt ]]; then
             echo "لا تغييرات SQL — انتهى."; exit 0
           fi
-          # جدول تتبع: بصمة كل ملف منفَّذ
           psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 <<'SQL'
           create table if not exists _sql_migrations (
             filename text primary key,
@@ -53,7 +52,8 @@ jobs:
           );
           SQL
           FAIL=0
-          for f in ${{ steps.changed.outputs.files }}; do
+          while read -r f; do
+            [[ -z "$f" ]] && continue
             HASH=$(md5sum "$f" | cut -d' ' -f1)
             NAME=$(basename "$f")
             APPLIED=$(psql "$SUPABASE_DB_URL" -tA -c "select checksum from _sql_migrations where filename='$NAME'")
@@ -67,5 +67,5 @@ jobs:
             else
               echo "✖ فشل $NAME — أوقف المزامنة"; FAIL=1; break
             fi
-          done
+          done < changed_files.txt
           exit $FAIL
