@@ -8,7 +8,7 @@ begin;
 
 create unique index if not exists stock_items_name_uk on stock_items (name);
 
-insert into stock_items (name, unit, min_qty, default_supplier, attributes_json) values
+insert into stock_items (name, unit, min_qty, default_supplier, attributes) values
   -- الحبر والألواح (بدون ملف — تُدار من التطبيق)
   ('Encre noire (L)',           'L',      2,  null, '{"type": "encre"}'),
   ('Encre cyan (L)',            'L',      1,  null, '{"type": "encre"}'),
