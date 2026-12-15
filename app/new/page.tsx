@@ -1,9 +1,9 @@
 "use client";
-// app/new/page.tsx — إنشاء طلب جديد: القلب الحقيقي للنظام
-// تحاكي ورقة Excel: Date / Client / Article / Quantité / Déstiner à / Remarque + الإضافات الجديدة
+// app/new/page.tsx — إنشاء طلب جديد (الوضع المفتوح: المستخدم الفاعل من الإعدادات)
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
+import { getMe } from "@/lib/me";
 import SmartInput, { type SmartOption } from "@/components/SmartInput";
 
 type Line = {
@@ -16,7 +16,6 @@ type Line = {
 };
 
 const TECHNIQUES = ["Impression", "Sérigraphie", "Photo", "Sous-traitance"];
-
 const emptyLine = (): Line => ({
   product_id: null, article_text: "", quantite: "",
   technique: "Impression", remarque: "", external_to: "",
@@ -31,7 +30,7 @@ export default function NewOrderPage() {
   const [customerId, setCustomerId] = useState<string | null>(null);
   const [urgent, setUrgent] = useState(false);
   const [lines, setLines] = useState<Line[]>([emptyLine()]);
-  const [me, setMe] = useState<any>(null);
+  const [me, setMeS] = useState<any>(null);
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState("");
 
@@ -40,11 +39,9 @@ export default function NewOrderPage() {
       const { data: ch } = await supabase.from("channels").select("id, name, color").eq("active", true);
       setChannels(ch ?? []);
       if (ch?.length) setChannelId(ch[0].id);
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) { setErr("سجّل الدخول أولاً"); return; }
-      const { data: u } = await supabase.from("users").select("*").eq("id", user.id).maybeSingle();
-      setMe(u);
-      if (!u) setErr("حسابك غير مُعرَّف في جدول users — يُنفَّذ الجزء 21 يوم الربط");
+      const u = await getMe();
+      setMeS(u);
+      if (!u) setErr("لا مستخدمين بعد — نفّذ الجزء 24 (بذور المستخدمين)");
     })();
   }, []);
 
@@ -53,8 +50,7 @@ export default function NewOrderPage() {
       .from("products").select("id, name, unit, category, attributes_json")
       .ilike("name", `%${q}%`).limit(8);
     return (data ?? []).map((p: any) => ({
-      id: p.id,
-      title: p.name,
+      id: p.id, title: p.name,
       subtitle: `تكلفة ${p.attributes_json?.sous_traitant_cost ?? "—"} دج`
         + (p.attributes_json?.min_qty ? ` • أدنى ${p.attributes_json.min_qty}` : ""),
       raw: p,
@@ -70,8 +66,8 @@ export default function NewOrderPage() {
     setLines((ls) => ls.map((l, k) => (k === i ? { ...l, ...patch } : l)));
 
   const valid = useMemo(() =>
-    channelId && customerId && lines.every((l) => l.article_text.trim() && Number(l.quantite) > 0),
-  [channelId, customerId, lines]);
+    channelId && customerId && me && lines.every((l) => l.article_text.trim() && Number(l.quantite) > 0),
+  [channelId, customerId, lines, me]);
 
   const submit = async () => {
     setErr(""); setSaving(true);
@@ -113,15 +109,14 @@ export default function NewOrderPage() {
   };
 
   return (
-    <main className="mx-auto max-w-3xl px-3 py-4 sm:px-6">
+    <main className="mx-auto max-w-3xl px-3 pb-28 py-4 sm:px-6">
       <div className="mb-3 flex items-center justify-between">
         <h1 className="text-xl font-bold">طلب جديد</h1>
-        <span className="rounded-full bg-slate-100 px-3 py-1 text-xs text-slate-500">CMD جديد يومياً تلقائياً</span>
+        {me && <span className="rounded-full bg-slate-100 px-3 py-1 text-xs text-slate-500">بصفتك: {me.name}</span>}
       </div>
 
       {err && <div className="mb-3 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-800">{err}</div>}
 
-      {/* الترويسة */}
       <section className="mb-4 rounded-2xl border border-slate-200 bg-white p-3">
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <div>
@@ -149,7 +144,6 @@ export default function NewOrderPage() {
         </button>
       </section>
 
-      {/* الأسطر */}
       {lines.map((l, i) => (
         <section key={i} className="mb-3 rounded-2xl border border-slate-200 bg-white p-3">
           <div className="mb-2 flex items-center justify-between">
@@ -195,10 +189,12 @@ export default function NewOrderPage() {
         + إضافة سطر
       </button>
 
-      <button type="button" disabled={!valid || saving} onClick={submit}
-        className="fixed inset-x-3 bottom-4 z-40 rounded-2xl bg-rose-600 py-4 text-center text-lg font-bold text-white shadow-lg disabled:opacity-40 sm:static sm:w-full">
-        {saving ? "جارٍ الحفظ…" : "حفظ الطلب"}
-      </button>
+      <div className="fixed inset-x-3 bottom-20 z-40 sm:static sm:w-full">
+        <button type="button" disabled={!valid || saving} onClick={submit}
+          className="w-full rounded-2xl bg-rose-600 py-4 text-center text-lg font-bold text-white shadow-lg disabled:opacity-40">
+          {saving ? "جارٍ الحفظ…" : "حفظ الطلب"}
+        </button>
+      </div>
     </main>
   );
 }
