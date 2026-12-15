@@ -1,4 +1,4 @@
-successfully downloaded text file (SHA: d97663dd7f44be55d2d20a7255c09dbbb2b6daf2)-- ============================================================
+-- ============================================================
 -- ALL_IN_ONE.sql — السكربت النهائي الكامل بالترتيب الصحيح
 -- نفّذه مرة واحدة من فراغ (بعد 00_reset.sql إن أردت التصفية)
 -- المراحل: مخطط الجداول ← إشعارات ← تنظيف ← دوال ← RLS ← سياسات
@@ -8,7 +8,7 @@ successfully downloaded text file (SHA: d97663dd7f44be55d2d20a7255c09dbbb2b6daf2
 
 -- ######################## 1) مخطط الجداول (الأول دائماً) ########################
 
-successfully downloaded text file (SHA: 81af8624e2351587b9887b66b67473a71246d852)-- ============================================================
+-- ============================================================
 -- منصة إدارة طلبات المطبعة — مخطط قاعدة البيانات (Supabase / Postgres)
 -- مطابق لنموذج البيانات في docs/plan.md قسم 2
 -- ============================================================
@@ -210,7 +210,7 @@ create policy stock_storekeeper on stock_items for select
 
 -- ######################## جزء: 01_push_table ########################
 
-successfully downloaded text file (SHA: 1e4d9c897269c5c22e3af851f0a056bfd4b72faf)-- الجزء 01: جدول اشتراكات Web Push (ينفَّذ أولاً قبل السياسات)
+-- الجزء 01: جدول اشتراكات Web Push (ينفَّذ أولاً قبل السياسات)
 
 -- ===== 0) جدول اشتراكات Web Push أولاً (قبل أي سياسة تشير إليه) =====
 create table if not exists push_subscriptions (
@@ -229,7 +229,7 @@ create index if not exists push_subs_user on push_subscriptions(user_id);
 
 -- ######################## جزء: 02_drop_legacy ########################
 
-successfully downloaded text file (SHA: ae2b33c234e20135e8602a7021b3b2b788a884c0)-- الجزء 02: تنظيف السياسات القديمة (آمن للتكرار)
+-- الجزء 02: تنظيف السياسات القديمة (آمن للتكرار)
 
 -- ===== 1) حذف السياسات النموذجية القديمة من 01_schema.sql (تتعارض مع الجديدة) =====
 do $$
@@ -248,7 +248,7 @@ end $$;
 
 -- ######################## جزء: 03_helper_functions ########################
 
-successfully downloaded text file (SHA: b02c210c082a7e9e4a2ac36b087955473a33a59a)-- الجزء 03: الدوال المساعدة للأدوار
+-- الجزء 03: الدوال المساعدة للأدوار
 
 -- ===== 2) دوال مساعدة (Security Definer لتجنب الاستعلام التكراري في RLS) =====
 create or replace function current_role_of() returns user_role as $$
@@ -268,7 +268,7 @@ $$ language sql stable security definer set search_path = public;
 
 -- ######################## جزء: 04_rls_enable ########################
 
-successfully downloaded text file (SHA: 49012e37564d72850106624b2b2fe6e0375ffafc)-- الجزء 04: تفعيل RLS على كل الجداول
+-- الجزء 04: تفعيل RLS على كل الجداول
 
 -- ===== 3) تفعيل RLS على كل الجداول (بلا استثناء) =====
 do $$
@@ -289,7 +289,7 @@ end $$;
 
 -- ######################## جزء: 05_policies_users_settings ########################
 
-successfully downloaded text file (SHA: f92f39e7a6f93dd2f6d4a879afcb4c688fb3c7ab)-- الجزء 05: سياسات users وsettings
+-- الجزء 05: سياسات users وsettings
 
 -- users: النشطون يرون زملاءهم، تعديل المدير، وتعديل ذاتي بلا تغيير الدور
 drop policy if exists users_select_all on users;
@@ -306,7 +306,7 @@ create policy users_self_update on users for update
 
 -- ######################## جزء: 06_policies_catalog ########################
 
-successfully downloaded text file (SHA: 80ef63a1bc2311cb2b12515a5660f165dea67cc7)-- الجزء 06: سياسات الكتالوج (channels, products, bom...)
+-- الجزء 06: سياسات الكتالوج (channels, products, bom...)
 
 -- channels / products / variants / aliases / bom: قراءة للجميع، كتابة للمدير فقط
 do $$
@@ -328,7 +328,7 @@ end $$;
 
 -- ######################## جزء: 07_policies_settings_customers_orders ########################
 
-successfully downloaded text file (SHA: 873cfccfb8c0dca1c4afb4041d5a90eafc21497e)-- الجزء 07: سياسات settings وcustomers وorders
+-- الجزء 07: سياسات settings وcustomers وorders
 
 -- settings: قراءة للجميع، كتابة للمدير فقط
 drop policy if exists settings_select on settings;
@@ -363,7 +363,7 @@ create policy orders_delete_none on orders for delete using (is_manager()); -- �
 
 -- ######################## جزء: 08_policies_lines_tasks ########################
 
-successfully downloaded text file (SHA: c8cb81ad32d0eca3978371635d29924dd1902769)-- الجزء 08: سياسات order_lines وexternal_jobs وtasks
+-- الجزء 08: سياسات order_lines وexternal_jobs وtasks
 
 -- order_lines: الكل يقرأ؛ الكتابة حسب الدور
 drop policy if exists order_lines_select on order_lines;
@@ -422,7 +422,7 @@ create policy tasks_assignee_update on tasks for update
 
 -- ######################## جزء: 09_policies_assets_logs_stock ########################
 
-successfully downloaded text file (SHA: 163e0a8ed77715e4a8cf93ac6d049332549e771a)-- الجزء 09: سياسات assets وسجلات المخزون والإشعارات
+-- الجزء 09: سياسات assets وسجلات المخزون والإشعارات
 
 -- assets: قراءة للجميع، رفع باسمه، حذف للمدير فقط
 drop policy if exists assets_select on assets;
@@ -472,7 +472,7 @@ create policy push_subscriptions_own on push_subscriptions for all
 
 -- ######################## جزء: 10_trigger_audit ########################
 
-successfully downloaded text file (SHA: 3753283ea4b0ed9db2cf9a2e73f13c5c04f38f6f)-- الجزء 10: Trigger التدقيق الشامل
+-- الجزء 10: Trigger التدقيق الشامل
 
 -- ===== 5) Triggers التدقيق (كل إدراج وتعديل يُسجَّل حقل بحقل) =====
 create or replace function fn_audit_row() returns trigger as $$
@@ -515,7 +515,7 @@ end $$;
 
 -- ######################## جزء: 11_trigger_status_notify ########################
 
-successfully downloaded text file (SHA: a7183079b2f5940e8a14f848e2766ab242635c60)-- الجزء 11: سجل الحالة + إشعار Finie التلقائي
+-- الجزء 11: سجل الحالة + إشعار Finie التلقائي
 
 -- ===== 6) سجل الحالة التلقائي: كل تغيير Etat في order_lines =====
 create or replace function fn_status_log() returns trigger as $$
@@ -567,7 +567,7 @@ create trigger trg_notify_finished after update of etat on order_lines
 
 -- ######################## جزء: 12_storage ########################
 
-successfully downloaded text file (SHA: 1e05e867925482947ef8d987eb332ae6eab3326f)-- الجزء 12: سياسات Storage لملفات الطلبات
+-- الجزء 12: سياسات Storage لملفات الطلبات
 
 -- ===== 8) سياسات Storage لمجلد ملفات الطلبات =====
 insert into storage.buckets (id, name, public) values ('assets', 'assets', false)
@@ -601,7 +601,7 @@ create policy assets_bucket_delete on storage.objects for delete
 
 -- ######################## جزء: 13_migration_catalog_attrs ########################
 
-successfully downloaded text file (SHA: 4ab36fc689a7f285f1922a42c290ee41e3186628)-- الجزء 13: سمات الكتالوج وعرض السعر حسب الكمية
+-- الجزء 13: سمات الكتالوج وعرض السعر حسب الكمية
 
 -- 1) عمود سمات JSON للمنتجات: سعر الوسيط، الحد الأدنى، شرائح الكمية، ملاحظات
 alter table products add column if not exists attributes_json jsonb not null default '{}';
@@ -624,4 +624,341 @@ create unique index if not exists products_name_uk on products (name);
 
 
 
--- (يتبع في الدفعة التالية...)
+-- ######################## جزء: 14_migration_guards ########################
+
+-- الجزء 14: منع الرصيد السالب + ترقيم الطلبات + updated_at
+
+-- 3) منع حركات المخزون بكمية سالبة (الرصيد لا ينزل تحت صفر إلا بحركة adjust موثقة)
+create or replace function fn_check_stock_balance() returns trigger as $$
+declare new_bal numeric;
+begin
+  if NEW.direction = 'out' then
+    select coalesce(sum(case direction when 'in' then qty when 'out' then -qty else 0 end), 0)
+      into new_bal from stock_moves where item_id = NEW.item_id;
+    if new_bal - NEW.qty < 0 then
+      raise exception 'رصيد غير كافٍ: المتاح % والمطلوب %', new_bal, NEW.qty;
+    end if;
+  end if;
+  return NEW;
+end $$ language plpgsql;
+
+drop trigger if exists trg_check_stock_balance on stock_moves;
+create trigger trg_check_stock_balance before insert on stock_moves
+  for each row execute function fn_check_stock_balance();
+
+-- 4) توليد رقم الطلب اليومي تلقائياً: CMD-20261203-01
+create or replace function fn_next_order_no() returns trigger as $$
+declare seq int; d text := to_char(current_date, 'YYYYMMDD');
+begin
+  if NEW.order_no is null or NEW.order_no = '' then
+    select count(*) + 1 into seq from orders where date = current_date;
+    NEW.order_no := 'CMD-' || d || '-' || lpad(seq::text, 2, '0');
+  end if;
+  return NEW;
+end $$ language plpgsql;
+
+drop trigger if exists trg_next_order_no on orders;
+create trigger trg_next_order_no before insert on orders
+  for each row execute function fn_next_order_no();
+
+-- 5) تحديث updated_at تلقائياً في settings
+create or replace function fn_touch_updated_at() returns trigger as $$
+begin NEW.updated_at = now(); return NEW; end $$ language plpgsql;
+drop trigger if exists trg_touch_settings on settings;
+create trigger trg_touch_settings before update on settings
+  for each row execute function fn_touch_updated_at();
+
+-- sync:1797149905276
+
+
+-- ######################## جزء: 15_seed_catalog_A_C ########################
+
+-- الجزء 15: كتالوج الوسيط — الفئات A-C (76 صنف)
+
+begin;
+
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Agenda bureau 600da', 'UV / Sérigraphie', 'pcs', 'A', 'approved', '{"sous_traitant_cost":570,"source":"Liste sous-traitant 2026"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Agenda bureau seinture 700da', 'UV / Sérigraphie', 'pcs', 'A', 'approved', '{"sous_traitant_cost":670,"source":"Liste sous-traitant 2026"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Agendas journalier 850da', 'UV / Sérigraphie', 'pcs', 'A', 'approved', '{"sous_traitant_cost":820,"source":"Liste sous-traitant 2026"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Agenda journalier seinture 950da', 'UV / Sérigraphie', 'pcs', 'A', 'approved', '{"sous_traitant_cost":920,"source":"Liste sous-traitant 2026"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Agendas bureau Grand 950da', 'UV / Sérigraphie', 'pcs', 'A', 'approved', '{"sous_traitant_cost":920,"source":"Liste sous-traitant 2026"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Agenda bureau seinture Grand 1050da', 'UV / Sérigraphie', 'pcs', 'A', 'approved', '{"sous_traitant_cost":1020,"source":"Liste sous-traitant 2026"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Autocollant PVC + découpe', 'Grand format', 'm2', 'A', 'approved', '{"sous_traitant_cost":1000,"source":"Liste sous-traitant 2026","condition":"par m²","note":"+1300 Da/m² (نسختان سعرية)"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Autocollant papier sans pelliculage', 'Impression', 'feuille', 'A', 'approved', '{"sous_traitant_cost":120,"source":"Liste sous-traitant 2026","condition":"par feuille"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Autocollant papier avec pelliculage', 'Impression', 'feuille', 'A', 'approved', '{"sous_traitant_cost":150,"source":"Liste sous-traitant 2026","condition":"par feuille"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Bach', 'Grand format', 'm2', 'A', 'approved', '{"sous_traitant_cost":1000,"source":"Liste sous-traitant 2026","condition":"par m²"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Bloc notes 50p A6 intérieur couleur', 'Impression', 'pcs', 'B', 'approved', '{"sous_traitant_cost":180,"source":"Liste sous-traitant 2026","min_qty":50,"condition":"depuis 50 pcs","price_tiers":[{"qty":100,"price":145},{"qty":200,"price":130},{"qty":300,"price":120},{"qty":1000,"price":110}]}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Bloc notes 50p A6 intérieur noir&blanc', 'Impression', 'pcs', 'B', 'approved', '{"sous_traitant_cost":145,"source":"Liste sous-traitant 2026","min_qty":50,"condition":"depuis 50 pcs","price_tiers":[{"qty":100,"price":110},{"qty":200,"price":95},{"qty":300,"price":85},{"qty":1000,"price":75}]}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Bloc notes 50p A5 intérieur couleur + socle imprimé', 'Impression', 'pcs', 'B', 'approved', '{"sous_traitant_cost":330,"source":"Liste sous-traitant 2026","min_qty":50,"condition":"depuis 50 pcs","price_tiers":[{"qty":100,"price":270},{"qty":200,"price":240},{"qty":300,"price":220},{"qty":1000,"price":200}]}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Bloc notes 50p A5 intérieur noir&blanc + socle imprimé', 'Impression', 'pcs', 'B', 'approved', '{"sous_traitant_cost":250,"source":"Liste sous-traitant 2026","min_qty":50,"condition":"depuis 50 pcs","price_tiers":[{"qty":100,"price":220},{"qty":200,"price":200},{"qty":300,"price":180},{"qty":1000,"price":160}]}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Bon de livraison simple 40F A6 papier ordinaire', 'Impression', 'pcs', 'B', 'approved', '{"sous_traitant_cost":140,"source":"Liste sous-traitant 2026","min_qty":50,"condition":"depuis 50 pcs","price_tiers":[{"qty":100,"price":130},{"qty":300,"price":110},{"qty":1000,"price":90}]}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Bon de livraison NCR 40F rouge/blanc A6', 'Impression', 'pcs', 'B', 'approved', '{"sous_traitant_cost":240,"source":"Liste sous-traitant 2026","min_qty":50,"condition":"depuis 50 pcs","price_tiers":[{"qty":100,"price":230},{"qty":300,"price":210},{"qty":1000,"price":170}]}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Bon de livraison simple 40F A5', 'Impression', 'pcs', 'B', 'approved', '{"sous_traitant_cost":220,"source":"Liste sous-traitant 2026","min_qty":50,"condition":"depuis 50 pcs","price_tiers":[{"qty":100,"price":200},{"qty":300,"price":160},{"qty":1000,"price":140}]}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Bon de livraison simple 40F DL (10/21cm)', 'Impression', 'pcs', 'B', 'approved', '{"sous_traitant_cost":150,"source":"Liste sous-traitant 2026","min_qty":50,"condition":"depuis 50 pcs","price_tiers":[{"qty":100,"price":140},{"qty":300,"price":120},{"qty":1000,"price":90}]}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Bon de livraison simple 40F A4', 'Impression', 'pcs', 'B', 'approved', '{"sous_traitant_cost":380,"source":"Liste sous-traitant 2026","min_qty":50,"condition":"depuis 50 pcs","price_tiers":[{"qty":100,"price":360},{"qty":300,"price":330},{"qty":1000,"price":290}]}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Carnet d''entretien A6 25F (10/15cm)', 'Impression', 'pcs', 'B', 'approved', '{"sous_traitant_cost":150,"source":"Liste sous-traitant 2026","min_qty":50,"condition":"depuis 50 pcs","price_tiers":[{"qty":100,"price":130},{"qty":300,"price":110},{"qty":1000,"price":90},{"qty":3000,"price":75}]}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Carnet d''entretien A5 25F (15/21cm)', 'Impression', 'pcs', 'B', 'approved', '{"sous_traitant_cost":180,"source":"Liste sous-traitant 2026","min_qty":50,"condition":"depuis 50 pcs","price_tiers":[{"qty":100,"price":160},{"qty":300,"price":140},{"qty":1000,"price":120},{"qty":3000,"price":105}]}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Carnet de glycémie / contrôle tension 60F Recto (10/21cm)', 'Impression', 'pcs', 'B', 'approved', '{"sous_traitant_cost":180,"source":"Liste sous-traitant 2026","min_qty":50,"condition":"depuis 50 pcs","price_tiers":[{"qty":100,"price":170},{"qty":200,"price":160},{"qty":300,"price":145},{"qty":1000,"price":125}]}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Calendrier mural simple', 'Impression', 'pcs', 'B', 'approved', '{"sous_traitant_cost":170,"source":"Liste sous-traitant 2026","min_qty":50,"condition":"min 50 pcs"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Calendrier mural 12', 'Impression', 'pcs', 'B', 'approved', '{"sous_traitant_cost":440,"source":"Liste sous-traitant 2026","min_qty":50,"condition":"min 50 pcs"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Calendrier mural 06', 'Impression', 'pcs', 'B', 'approved', '{"sous_traitant_cost":360,"source":"Liste sous-traitant 2026","min_qty":50,"condition":"min 50 pcs"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Calendrier chevalet spirale 15*21 Recto', 'Impression', 'pcs', 'B', 'approved', '{"sous_traitant_cost":450,"source":"Liste sous-traitant 2026","min_qty":50,"condition":"min 50 pcs"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Calendrier chevalet spirale 15*21 Recto/Verso', 'Impression', 'pcs', 'B', 'approved', '{"sous_traitant_cost":560,"source":"Liste sous-traitant 2026","min_qty":50,"condition":"min 50 pcs"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Calendrier mini chevalet Recto', 'Impression', 'pcs', 'B', 'approved', '{"sous_traitant_cost":300,"source":"Liste sous-traitant 2026","min_qty":50,"condition":"min 50 pcs"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Calendrier mini chevalet Recto/Verso', 'Impression', 'pcs', 'B', 'approved', '{"sous_traitant_cost":410,"source":"Liste sous-traitant 2026","min_qty":50,"condition":"min 50 pcs"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Calendrier chevalet bloc note Recto', 'Impression', 'pcs', 'B', 'approved', '{"sous_traitant_cost":480,"source":"Liste sous-traitant 2026","min_qty":50,"condition":"min 50 pcs"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Calendrier chevalet bloc note Recto/Verso', 'Impression', 'pcs', 'B', 'approved', '{"sous_traitant_cost":590,"source":"Liste sous-traitant 2026","min_qty":50,"condition":"min 50 pcs"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Calendrier chevalet simple', 'Impression', 'pcs', 'B', 'approved', '{"sous_traitant_cost":130,"source":"Liste sous-traitant 2026","min_qty":50,"condition":"min 50 pcs"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Calendrier sous mains 350g Recto', 'Impression', 'pcs', 'B', 'approved', '{"sous_traitant_cost":160,"source":"Liste sous-traitant 2026","min_qty":50,"condition":"min 50 pcs"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Calendrier sous mains 350g Recto/Verso', 'Impression', 'pcs', 'B', 'approved', '{"sous_traitant_cost":190,"source":"Liste sous-traitant 2026","min_qty":50,"condition":"min 50 pcs"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Calendrier sous mains gri-gri Recto', 'Impression', 'pcs', 'B', 'approved', '{"sous_traitant_cost":360,"source":"Liste sous-traitant 2026","min_qty":50,"condition":"min 50 pcs"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Calendrier sous mains gri-gri Recto/Verso', 'Impression', 'pcs', 'B', 'approved', '{"sous_traitant_cost":470,"source":"Liste sous-traitant 2026","min_qty":50,"condition":"min 50 pcs"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Carte visite sans pelliculage Recto', 'Impression', 'pcs', 'B', 'approved', '{"sous_traitant_cost":9,"source":"Liste sous-traitant 2026","min_qty":300,"condition":"min 300 pcs identiques"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Carte visite sans pelliculage Recto/Verso', 'Impression', 'pcs', 'B', 'approved', '{"sous_traitant_cost":10,"source":"Liste sous-traitant 2026","min_qty":300,"condition":"min 300 pcs identiques"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Carte visite avec pelliculage Mat/Brillant Recto', 'Impression', 'pcs', 'B', 'approved', '{"sous_traitant_cost":11,"source":"Liste sous-traitant 2026","min_qty":300,"condition":"min 300 pcs identiques"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Carte visite avec pelliculage Mat/Brillant Recto/Verso', 'Impression', 'pcs', 'B', 'approved', '{"sous_traitant_cost":12,"source":"Liste sous-traitant 2026","min_qty":300,"condition":"min 300 pcs identiques"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Carte visite 3D 700G', 'Impression', 'pcs', 'B', 'approved', '{"sous_traitant_cost":20,"source":"Liste sous-traitant 2026","min_qty":1000,"condition":"min 1000 pcs identiques"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Carte visite 3D 800G', 'Impression', 'pcs', 'B', 'approved', '{"sous_traitant_cost":23,"source":"Liste sous-traitant 2026","min_qty":1000,"condition":"min 1000 pcs identiques"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Carte visite VIP 700G', 'Impression', 'pcs', 'B', 'approved', '{"sous_traitant_cost":28,"source":"Liste sous-traitant 2026","min_qty":1000,"condition":"min 1000 pcs identiques"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Carte visite VIP+3D Papier 700g', 'Impression', 'pcs', 'B', 'approved', '{"sous_traitant_cost":30,"source":"Liste sous-traitant 2026","min_qty":1000,"condition":"min 1000 pcs identiques"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Carte visite VIP Recto + 3D Verso Papier 700g', 'Impression', 'pcs', 'B', 'approved', '{"sous_traitant_cost":24,"source":"Liste sous-traitant 2026","min_qty":500,"condition":"min 500 pcs identiques"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Carte visite glacée Recto', 'Impression', 'pcs', 'B', 'approved', '{"sous_traitant_cost":11,"source":"Liste sous-traitant 2026","min_qty":300,"condition":"min 300 pcs identiques"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Carte visite glacée Recto/Verso', 'Impression', 'pcs', 'B', 'approved', '{"sous_traitant_cost":14,"source":"Liste sous-traitant 2026","min_qty":300,"condition":"min 300 pcs identiques"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Carte visite PVC Transparent Normal', 'Impression', 'pcs', 'B', 'approved', '{"sous_traitant_cost":45,"source":"Liste sous-traitant 2026","min_qty":500,"condition":"min 500 pcs identiques"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Carte visite PVC Transparent avec Dorure', 'Impression', 'pcs', 'B', 'approved', '{"sous_traitant_cost":56,"source":"Liste sous-traitant 2026","min_qty":500,"condition":"min 500 pcs identiques"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Carte visite PVC Recto', 'Impression', 'pcs', 'B', 'approved', '{"sous_traitant_cost":38,"source":"Liste sous-traitant 2026","min_qty":100,"condition":"min 100 pcs identiques"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Carte visite PVC Recto/Verso', 'Impression', 'pcs', 'B', 'approved', '{"sous_traitant_cost":48,"source":"Liste sous-traitant 2026","min_qty":100,"condition":"min 100 pcs identiques"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Carte visite CANAR 900G 500P', 'Impression', 'pcs', 'B', 'approved', '{"sous_traitant_cost":110,"source":"Liste sous-traitant 2026","condition":"par commande"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Carte visite CANAR 900G 1000P', 'Impression', 'pcs', 'B', 'approved', '{"sous_traitant_cost":90,"source":"Liste sous-traitant 2026","condition":"par commande"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Carte visite super VIP 1200G 500P', 'Impression', 'pcs', 'B', 'approved', '{"sous_traitant_cost":140,"source":"Liste sous-traitant 2026","condition":"par commande"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Carte visite super VIP 1200G 1000P', 'Impression', 'pcs', 'B', 'approved', '{"sous_traitant_cost":110,"source":"Liste sous-traitant 2026","condition":"par commande"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Carte visite LUXURY papier noir 600G 500P', 'Impression', 'pcs', 'B', 'approved', '{"sous_traitant_cost":120,"source":"Liste sous-traitant 2026","condition":"par commande"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Carte visite LUXURY papier noir 600G 1000P', 'Impression', 'pcs', 'B', 'approved', '{"sous_traitant_cost":100,"source":"Liste sous-traitant 2026","condition":"par commande"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Cartes Parfumées Normales 1000', 'Impression', 'pcs', 'B', 'approved', '{"sous_traitant_cost":42000,"source":"Liste sous-traitant 2026","condition":"par commande","price_tiers":[{"qty":2000,"price":78000},{"qty":3000,"price":117000},{"qty":5000,"price":185000}]}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Cartes Parfumées VIP 1000', 'Impression', 'pcs', 'B', 'approved', '{"sous_traitant_cost":46000,"source":"Liste sous-traitant 2026","condition":"par commande","price_tiers":[{"qty":2000,"price":87000},{"qty":3000,"price":124000},{"qty":5000,"price":205000},{"qty":10000,"price":360000}]}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Casquette', 'Impression', 'pcs', 'B', 'approved', '{"sous_traitant_cost":650,"source":"Liste sous-traitant 2026","min_qty":5,"condition":"depuis 5 pcs","price_tiers":[{"qty":50,"price":570}]}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Canva', 'Impression', 'pcs', 'B', 'approved', '{"sous_traitant_cost":1700,"source":"Liste sous-traitant 2026"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Chemise simple 150G Recto sans pelliculage', 'Impression', 'pcs', 'B', 'approved', '{"sous_traitant_cost":130,"source":"Liste sous-traitant 2026","min_qty":50,"condition":"min 50 pcs"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Chemise simple 150G Recto/Verso sans pelliculage', 'Impression', 'pcs', 'B', 'approved', '{"sous_traitant_cost":155,"source":"Liste sous-traitant 2026","min_qty":50,"condition":"min 50 pcs"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Chemise simple 150G Recto avec pelliculage', 'Impression', 'pcs', 'B', 'approved', '{"sous_traitant_cost":145,"source":"Liste sous-traitant 2026","min_qty":50,"condition":"min 50 pcs"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Chemise simple 250G Recto sans pelliculage', 'Impression', 'pcs', 'B', 'approved', '{"sous_traitant_cost":150,"source":"Liste sous-traitant 2026","min_qty":50,"condition":"min 50 pcs"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Chemise simple 250G Recto/Verso sans pelliculage', 'Impression', 'pcs', 'B', 'approved', '{"sous_traitant_cost":175,"source":"Liste sous-traitant 2026","min_qty":50,"condition":"min 50 pcs"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Chemise simple 250G Recto avec pelliculage', 'Impression', 'pcs', 'B', 'approved', '{"sous_traitant_cost":165,"source":"Liste sous-traitant 2026","min_qty":50,"condition":"min 50 pcs"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Chemise simple 250G Recto/Verso avec pelliculage', 'Impression', 'pcs', 'B', 'approved', '{"sous_traitant_cost":205,"source":"Liste sous-traitant 2026","min_qty":50,"condition":"min 50 pcs"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Chemise simple 350G Recto sans pelliculage', 'Impression', 'pcs', 'B', 'approved', '{"sous_traitant_cost":165,"source":"Liste sous-traitant 2026","min_qty":50,"condition":"min 50 pcs"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Chemise simple 350G Recto/Verso sans pelliculage', 'Impression', 'pcs', 'B', 'approved', '{"sous_traitant_cost":195,"source":"Liste sous-traitant 2026","min_qty":50,"condition":"min 50 pcs"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Chemise simple 350G Recto avec pelliculage', 'Impression', 'pcs', 'B', 'approved', '{"sous_traitant_cost":180,"source":"Liste sous-traitant 2026","min_qty":50,"condition":"min 50 pcs"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Chemise simple 350G Recto/Verso avec pelliculage', 'Impression', 'pcs', 'B', 'approved', '{"sous_traitant_cost":225,"source":"Liste sous-traitant 2026","min_qty":50,"condition":"min 50 pcs"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Chemise à rabat simple 500P Recto', 'Impression', 'pcs', 'B', 'approved', '{"sous_traitant_cost":95,"source":"Liste sous-traitant 2026","min_qty":500,"condition":"depuis 500 pcs","price_tiers":[{"qty":1000,"price":80},{"qty":2000,"price":70},{"qty":3000,"price":60}]}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Chemise à rabat simple 500P Recto/Verso', 'Impression', 'pcs', 'B', 'approved', '{"sous_traitant_cost":105,"source":"Liste sous-traitant 2026","min_qty":500,"condition":"depuis 500 pcs","price_tiers":[{"qty":1000,"price":95},{"qty":2000,"price":90},{"qty":3000,"price":80}]}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Chemise à rabat Spéciale 500P Recto', 'Impression', 'pcs', 'B', 'approved', '{"sous_traitant_cost":115,"source":"Liste sous-traitant 2026","min_qty":500,"condition":"depuis 500 pcs","price_tiers":[{"qty":1000,"price":100},{"qty":2000,"price":90},{"qty":3000,"price":85}]}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Chemise à rabat Spéciale 500P Recto/Verso', 'Impression', 'pcs', 'B', 'approved', '{"sous_traitant_cost":125,"source":"Liste sous-traitant 2026","min_qty":500,"condition":"depuis 500 pcs","price_tiers":[{"qty":1000,"price":110},{"qty":2000,"price":100},{"qty":3000,"price":90}]}') on conflict do nothing;
+
+commit;
+
+-- sync:1797149908668
+
+
+-- ######################## جزء: 16_seed_catalog_D_F ########################
+
+-- الجزء 16: كتالوج الوسيط — الفئات D-F (58 صنف)
+
+begin;
+
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Dépliant numérique 250G A5 (21/15) sans pelliculage', 'Impression', 'pcs', 'D', 'approved', '{"sous_traitant_cost":47,"source":"Liste sous-traitant 2026","min_qty":100,"condition":"min 100 pcs"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Dépliant numérique 250G A5 (21/15) avec pelliculage', 'Impression', 'pcs', 'D', 'approved', '{"sous_traitant_cost":52,"source":"Liste sous-traitant 2026","min_qty":100,"condition":"min 100 pcs"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Dépliant numérique 250G A4 (21/29.7) sans pelliculage', 'Impression', 'pcs', 'D', 'approved', '{"sous_traitant_cost":77,"source":"Liste sous-traitant 2026","min_qty":100,"condition":"min 100 pcs"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Dépliant numérique 250G A4 (21/29.7) avec pelliculage', 'Impression', 'pcs', 'D', 'approved', '{"sous_traitant_cost":87,"source":"Liste sous-traitant 2026","min_qty":100,"condition":"min 100 pcs"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Dépliant numérique 250G (21*45) sans pelliculage', 'Impression', 'pcs', 'D', 'approved', '{"sous_traitant_cost":147,"source":"Liste sous-traitant 2026","min_qty":100,"condition":"min 100 pcs"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Dépliant numérique 250G (21*45) avec pelliculage', 'Impression', 'pcs', 'D', 'approved', '{"sous_traitant_cost":167,"source":"Liste sous-traitant 2026","min_qty":100,"condition":"min 100 pcs"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Dépliant numérique 250G A3 (32*48) sans pelliculage', 'Impression', 'pcs', 'D', 'approved', '{"sous_traitant_cost":167,"source":"Liste sous-traitant 2026","min_qty":100,"condition":"min 100 pcs"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Dépliant numérique 250G A3 (32*48) avec pelliculage', 'Impression', 'pcs', 'D', 'approved', '{"sous_traitant_cost":187,"source":"Liste sous-traitant 2026","min_qty":100,"condition":"min 100 pcs"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Dépliant OFFSET 250G A5 sans pelliculage', 'Impression', 'pcs', 'D', 'approved', '{"sous_traitant_cost":18,"source":"Liste sous-traitant 2026","min_qty":2000,"condition":"min 2000 pcs"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Dépliant OFFSET 250G A5 avec pelliculage', 'Impression', 'pcs', 'D', 'approved', '{"sous_traitant_cost":23,"source":"Liste sous-traitant 2026","min_qty":2000,"condition":"min 2000 pcs"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Dépliant OFFSET 250G A4 sans pelliculage', 'Impression', 'pcs', 'D', 'approved', '{"sous_traitant_cost":33,"source":"Liste sous-traitant 2026","min_qty":2000,"condition":"min 2000 pcs"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Dépliant OFFSET 250G A4 avec pelliculage', 'Impression', 'pcs', 'D', 'approved', '{"sous_traitant_cost":41,"source":"Liste sous-traitant 2026","min_qty":2000,"condition":"min 2000 pcs"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Dépliant OFFSET 250G (21*45) sans pelliculage', 'Impression', 'pcs', 'D', 'approved', '{"sous_traitant_cost":38,"source":"Liste sous-traitant 2026","min_qty":1000,"condition":"min 1000 pcs"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Dépliant OFFSET 250G (21*45) avec pelliculage', 'Impression', 'pcs', 'D', 'approved', '{"sous_traitant_cost":47,"source":"Liste sous-traitant 2026","min_qty":1000,"condition":"min 1000 pcs"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Dépliant OFFSET 250G A3 sans pelliculage', 'Impression', 'pcs', 'D', 'approved', '{"sous_traitant_cost":48,"source":"Liste sous-traitant 2026","min_qty":1000,"condition":"min 1000 pcs"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Dépliant OFFSET 250G A3 avec pelliculage', 'Impression', 'pcs', 'D', 'approved', '{"sous_traitant_cost":61,"source":"Liste sous-traitant 2026","min_qty":1000,"condition":"min 1000 pcs"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Desk PVC carré', 'Impression', 'pcs', 'D', 'approved', '{"sous_traitant_cost":23000,"source":"Liste sous-traitant 2026"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Desk PVC oval', 'Impression', 'pcs', 'D', 'approved', '{"sous_traitant_cost":26000,"source":"Liste sous-traitant 2026"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Desk MDF oval', 'Impression', 'pcs', 'D', 'approved', '{"sous_traitant_cost":29000,"source":"Liste sous-traitant 2026"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Drapeau inox normal', 'Impression', 'pcs', 'D', 'approved', '{"sous_traitant_cost":1600,"source":"Liste sous-traitant 2026"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Drapeau inox double', 'Impression', 'pcs', 'D', 'approved', '{"sous_traitant_cost":2000,"source":"Liste sous-traitant 2026"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Drapeau cristal normal', 'Impression', 'pcs', 'D', 'approved', '{"sous_traitant_cost":2000,"source":"Liste sous-traitant 2026"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Drapeau cristal double', 'Impression', 'pcs', 'D', 'approved', '{"sous_traitant_cost":2400,"source":"Liste sous-traitant 2026"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Drapeau Grand normal (1,5*1 m)', 'Impression', 'pcs', 'D', 'approved', '{"sous_traitant_cost":19000,"source":"Liste sous-traitant 2026"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Enveloppe F10 (114*162mm)', 'Impression', 'pcs', 'E', 'approved', '{"sous_traitant_cost":21,"source":"Liste sous-traitant 2026","min_qty":500,"condition":"depuis 500 pcs","price_tiers":[{"qty":1000,"price":18}]}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Enveloppe F15 (111*220mm)', 'Impression', 'pcs', 'E', 'approved', '{"sous_traitant_cost":24,"source":"Liste sous-traitant 2026","min_qty":500,"condition":"depuis 500 pcs","price_tiers":[{"qty":1000,"price":21}]}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Enveloppe F16 (162*229mm)', 'Impression', 'pcs', 'E', 'approved', '{"sous_traitant_cost":27,"source":"Liste sous-traitant 2026","min_qty":500,"condition":"depuis 500 pcs","price_tiers":[{"qty":1000,"price":23}]}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Enveloppe F23 (229*324mm)', 'Impression', 'pcs', 'E', 'approved', '{"sous_traitant_cost":48,"source":"Liste sous-traitant 2026","min_qty":500,"condition":"depuis 500 pcs","price_tiers":[{"qty":1000,"price":43}]}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Enveloppe F24 (260*328mm)', 'Impression', 'pcs', 'E', 'approved', '{"sous_traitant_cost":53,"source":"Liste sous-traitant 2026","min_qty":500,"condition":"depuis 500 pcs","price_tiers":[{"qty":1000,"price":48}]}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Enveloppe F26 (280*365mm)', 'Impression', 'pcs', 'E', 'approved', '{"sous_traitant_cost":58,"source":"Liste sous-traitant 2026","min_qty":500,"condition":"depuis 500 pcs","price_tiers":[{"qty":1000,"price":53}]}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Flag modèle X 2,8*0,5', 'Impression', 'pcs', 'F', 'approved', '{"sous_traitant_cost":14000,"source":"Liste sous-traitant 2026"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Flag modèle X 3,3*0,6', 'Impression', 'pcs', 'F', 'approved', '{"sous_traitant_cost":16500,"source":"Liste sous-traitant 2026"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Flag modèle X 4,4*0,7', 'Impression', 'pcs', 'F', 'approved', '{"sous_traitant_cost":20000,"source":"Liste sous-traitant 2026"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Flag modèle Bidon 2,8*0,5', 'Impression', 'pcs', 'F', 'approved', '{"sous_traitant_cost":16500,"source":"Liste sous-traitant 2026"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Flag modèle Bidon 3,3*0,6', 'Impression', 'pcs', 'F', 'approved', '{"sous_traitant_cost":19500,"source":"Liste sous-traitant 2026"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Flag modèle Bidon 4,4*0,7', 'Impression', 'pcs', 'F', 'approved', '{"sous_traitant_cost":24000,"source":"Liste sous-traitant 2026"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Flag modèle Bidon 5,4*0,8', 'Impression', 'pcs', 'F', 'approved', '{"sous_traitant_cost":30000,"source":"Liste sous-traitant 2026"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Flag Cartable 1*0,4', 'Impression', 'pcs', 'F', 'approved', '{"sous_traitant_cost":16000,"source":"Liste sous-traitant 2026"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Flyer numérique 150G A6 (10*15) recto', 'Impression', 'pcs', 'F', 'approved', '{"sous_traitant_cost":13,"source":"Liste sous-traitant 2026","min_qty":100,"condition":"min 100 pcs"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Flyer numérique 150G A6 recto/verso', 'Impression', 'pcs', 'F', 'approved', '{"sous_traitant_cost":16,"source":"Liste sous-traitant 2026","min_qty":100,"condition":"min 100 pcs"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Flyer numérique 150G DL (10*21) recto', 'Impression', 'pcs', 'F', 'approved', '{"sous_traitant_cost":20,"source":"Liste sous-traitant 2026","min_qty":100,"condition":"min 100 pcs"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Flyer numérique 150G DL recto/verso', 'Impression', 'pcs', 'F', 'approved', '{"sous_traitant_cost":25,"source":"Liste sous-traitant 2026","min_qty":100,"condition":"min 100 pcs"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Flyer numérique 150G A5 (15*21) recto', 'Impression', 'pcs', 'F', 'approved', '{"sous_traitant_cost":31,"source":"Liste sous-traitant 2026","min_qty":100,"condition":"min 100 pcs"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Flyer numérique 150G A5 recto/verso', 'Impression', 'pcs', 'F', 'approved', '{"sous_traitant_cost":38,"source":"Liste sous-traitant 2026","min_qty":100,"condition":"min 100 pcs"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Flyer numérique 150G A4 (21*29.7) recto', 'Impression', 'pcs', 'F', 'approved', '{"sous_traitant_cost":63,"source":"Liste sous-traitant 2026","min_qty":100,"condition":"min 100 pcs"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Flyer numérique 150G A4 recto/verso', 'Impression', 'pcs', 'F', 'approved', '{"sous_traitant_cost":78,"source":"Liste sous-traitant 2026","min_qty":100,"condition":"min 100 pcs"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Flyer numérique 150G A3 (32*48) recto', 'Impression', 'pcs', 'F', 'approved', '{"sous_traitant_cost":128,"source":"Liste sous-traitant 2026","min_qty":100,"condition":"min 100 pcs"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Flyer numérique 150G A3 recto/verso', 'Impression', 'pcs', 'F', 'approved', '{"sous_traitant_cost":158,"source":"Liste sous-traitant 2026","min_qty":100,"condition":"min 100 pcs"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Flyer OFFSET 150G A6 recto', 'Impression', 'pcs', 'F', 'approved', '{"sous_traitant_cost":7,"source":"Liste sous-traitant 2026","min_qty":3000,"condition":"min 3000 pcs"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Flyer OFFSET 150G A6 recto/verso', 'Impression', 'pcs', 'F', 'approved', '{"sous_traitant_cost":8,"source":"Liste sous-traitant 2026","min_qty":3000,"condition":"min 3000 pcs"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Flyer OFFSET 150G DL recto', 'Impression', 'pcs', 'F', 'approved', '{"sous_traitant_cost":10,"source":"Liste sous-traitant 2026","min_qty":2000,"condition":"min 2000 pcs"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Flyer OFFSET 150G DL recto/verso', 'Impression', 'pcs', 'F', 'approved', '{"sous_traitant_cost":12,"source":"Liste sous-traitant 2026","min_qty":2000,"condition":"min 2000 pcs"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Flyer OFFSET 150G A5 recto', 'Impression', 'pcs', 'F', 'approved', '{"sous_traitant_cost":13,"source":"Liste sous-traitant 2026","min_qty":2000,"condition":"min 2000 pcs"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Flyer OFFSET 150G A5 recto/verso', 'Impression', 'pcs', 'F', 'approved', '{"sous_traitant_cost":15,"source":"Liste sous-traitant 2026","min_qty":2000,"condition":"min 2000 pcs"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Flyer OFFSET 150G A4 recto', 'Impression', 'pcs', 'F', 'approved', '{"sous_traitant_cost":25,"source":"Liste sous-traitant 2026","min_qty":1000,"condition":"min 1000 pcs"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Flyer OFFSET 150G A4 recto/verso', 'Impression', 'pcs', 'F', 'approved', '{"sous_traitant_cost":30,"source":"Liste sous-traitant 2026","min_qty":1000,"condition":"min 1000 pcs"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Flyer OFFSET 150G A3 recto', 'Impression', 'pcs', 'F', 'approved', '{"sous_traitant_cost":35,"source":"Liste sous-traitant 2026","min_qty":1000,"condition":"min 1000 pcs"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Flyer OFFSET 150G A3 recto/verso', 'Impression', 'pcs', 'F', 'approved', '{"sous_traitant_cost":40,"source":"Liste sous-traitant 2026","min_qty":1000,"condition":"min 1000 pcs"}') on conflict do nothing;
+
+commit;
+
+-- sync:1797149911622
+
+
+-- ######################## جزء: 17_seed_catalog_G_P ########################
+
+-- الجزء 17: كتالوج الوسيط — الفئات G-P (21 صنف)
+
+begin;
+
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Gourde simple', 'Impression', 'pcs', 'G', 'approved', '{"sous_traitant_cost":780,"source":"Liste sous-traitant 2026","min_qty":50,"condition":"min 50 pcs"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Gourde smart', 'Impression', 'pcs', 'G', 'approved', '{"sous_traitant_cost":1500,"source":"Liste sous-traitant 2026","min_qty":50,"condition":"min 50 pcs"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Macaron 4,5', 'Impression', 'pcs', 'M', 'approved', '{"sous_traitant_cost":70,"source":"Liste sous-traitant 2026","min_qty":30,"condition":"min 30 pcs identiques"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Note Book UV / Sérigraphie', 'Impression', 'pcs', 'N', 'approved', '{"sous_traitant_cost":620,"source":"Liste sous-traitant 2026"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('One way', 'Impression', 'pcs', 'O', 'approved', '{"sous_traitant_cost":1000,"source":"Liste sous-traitant 2026"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Pins 1,6', 'Impression', 'pcs', 'P', 'approved', '{"sous_traitant_cost":75,"source":"Liste sous-traitant 2026","min_qty":30,"condition":"min 30 pcs identiques"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Pins 2,3', 'Impression', 'pcs', 'P', 'approved', '{"sous_traitant_cost":120,"source":"Liste sous-traitant 2026","min_qty":30,"condition":"min 30 pcs identiques"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Pins 2,8', 'Impression', 'pcs', 'P', 'approved', '{"sous_traitant_cost":150,"source":"Liste sous-traitant 2026","min_qty":30,"condition":"min 30 pcs identiques"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Pochette carte chiffa légère', 'Impression', 'pcs', 'P', 'approved', '{"sous_traitant_cost":26,"source":"Liste sous-traitant 2026","min_qty":250,"condition":"depuis 250 pcs","price_tiers":[{"qty":500,"price":22},{"qty":1000,"price":20}]}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Pochette carte chiffa moyenne', 'Impression', 'pcs', 'P', 'approved', '{"sous_traitant_cost":30,"source":"Liste sous-traitant 2026","min_qty":250,"condition":"depuis 250 pcs","price_tiers":[{"qty":500,"price":24},{"qty":1000,"price":22}]}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Porte billet d''avion simple sans pelliculage', 'Impression', 'pcs', 'P', 'approved', '{"sous_traitant_cost":31,"source":"Liste sous-traitant 2026","min_qty":1000,"condition":"depuis 1000 pcs","price_tiers":[{"qty":2000,"price":29},{"qty":4000,"price":25},{"qty":8000,"price":23},{"qty":10000,"price":20}]}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Porte billet d''avion simple avec pelliculage', 'Impression', 'pcs', 'P', 'approved', '{"sous_traitant_cost":36,"source":"Liste sous-traitant 2026","min_qty":1000,"condition":"depuis 1000 pcs","price_tiers":[{"qty":2000,"price":33},{"qty":4000,"price":30},{"qty":8000,"price":27},{"qty":10000,"price":23}]}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Porte billet d''avion découpe sans pelliculage', 'Impression', 'pcs', 'P', 'approved', '{"sous_traitant_cost":34,"source":"Liste sous-traitant 2026","min_qty":1000,"condition":"depuis 1000 pcs","price_tiers":[{"qty":2000,"price":31},{"qty":4000,"price":28},{"qty":8000,"price":26},{"qty":10000,"price":22}]}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Porte billet d''avion découpe avec pelliculage', 'Impression', 'pcs', 'P', 'approved', '{"sous_traitant_cost":41,"source":"Liste sous-traitant 2026","min_qty":1000,"condition":"depuis 1000 pcs","price_tiers":[{"qty":2000,"price":37},{"qty":4000,"price":34},{"qty":8000,"price":31},{"qty":10000,"price":26}]}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Porte billet d''avion découpe Spéciale sans pelliculage', 'Impression', 'pcs', 'P', 'approved', '{"sous_traitant_cost":43,"source":"Liste sous-traitant 2026","min_qty":1000,"condition":"depuis 1000 pcs","price_tiers":[{"qty":2000,"price":38},{"qty":4000,"price":33},{"qty":8000,"price":31},{"qty":10000,"price":26}]}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Porte billet d''avion découpe Spéciale avec pelliculage', 'Impression', 'pcs', 'P', 'approved', '{"sous_traitant_cost":48,"source":"Liste sous-traitant 2026","min_qty":1000,"condition":"depuis 1000 pcs","price_tiers":[{"qty":2000,"price":44},{"qty":4000,"price":38},{"qty":8000,"price":35},{"qty":10000,"price":31}]}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Porte clé métal recto', 'Impression', 'pcs', 'P', 'approved', '{"sous_traitant_cost":260,"source":"Liste sous-traitant 2026"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Porte clé métal recto/verso', 'Impression', 'pcs', 'P', 'approved', '{"sous_traitant_cost":310,"source":"Liste sous-traitant 2026"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Porte clé plexi recto', 'Impression', 'pcs', 'P', 'approved', '{"sous_traitant_cost":160,"source":"Liste sous-traitant 2026"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Porte clé plexi recto/verso', 'Impression', 'pcs', 'P', 'approved', '{"sous_traitant_cost":210,"source":"Liste sous-traitant 2026"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Porte carte visite UV / Sérigraphie', 'Impression', 'pcs', 'P', 'approved', '{"sous_traitant_cost":500,"source":"Liste sous-traitant 2026"}') on conflict do nothing;
+
+commit;
+
+-- sync:1797149914914
+
+
+-- ######################## جزء: 18_seed_catalog_R_Z ########################
+
+-- الجزء 18: كتالوج الوسيط — الفئات R-Z (47 صنف)
+
+begin;
+
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Roll UP 20/30', 'Impression', 'pcs', 'R', 'approved', '{"sous_traitant_cost":4000,"source":"Liste sous-traitant 2026"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Roll UP 85/200', 'Impression', 'pcs', 'R', 'approved', '{"sous_traitant_cost":10000,"source":"Liste sous-traitant 2026"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Roll UP 100/200', 'Impression', 'pcs', 'R', 'approved', '{"sous_traitant_cost":12000,"source":"Liste sous-traitant 2026","note":"conception 2000/3000 Da"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Roll UP 120/200', 'Impression', 'pcs', 'R', 'approved', '{"sous_traitant_cost":15000,"source":"Liste sous-traitant 2026"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Roll UP 150/200', 'Impression', 'pcs', 'R', 'approved', '{"sous_traitant_cost":18000,"source":"Liste sous-traitant 2026"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Roll UP 200/200', 'Impression', 'pcs', 'R', 'approved', '{"sous_traitant_cost":25000,"source":"Liste sous-traitant 2026"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Roll UP 240/200', 'Impression', 'pcs', 'R', 'approved', '{"sous_traitant_cost":29000,"source":"Liste sous-traitant 2026"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Sac plastique 20/30', 'Impression', 'pcs', 'R', 'approved', '{"sous_traitant_cost":22,"source":"Liste sous-traitant 2026","min_qty":200,"condition":"depuis 200 pcs","price_tiers":[{"qty":500,"price":15},{"qty":1000,"price":13}]}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Sac plastique 30/40', 'Impression', 'pcs', 'R', 'approved', '{"sous_traitant_cost":28,"source":"Liste sous-traitant 2026","min_qty":200,"condition":"depuis 200 pcs","price_tiers":[{"qty":500,"price":21},{"qty":1000,"price":19}]}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Sac plastique 40/50', 'Impression', 'pcs', 'R', 'approved', '{"sous_traitant_cost":33,"source":"Liste sous-traitant 2026","min_qty":200,"condition":"depuis 200 pcs","price_tiers":[{"qty":500,"price":27},{"qty":1000,"price":24}]}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Sac plastique 50/60', 'Impression', 'pcs', 'R', 'approved', '{"sous_traitant_cost":37,"source":"Liste sous-traitant 2026","min_qty":200,"condition":"depuis 200 pcs","price_tiers":[{"qty":500,"price":33},{"qty":1000,"price":31}]}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Sac d''expédition 20/30', 'Impression', 'pcs', 'R', 'approved', '{"sous_traitant_cost":32,"source":"Liste sous-traitant 2026","min_qty":200,"condition":"depuis 200 pcs","price_tiers":[{"qty":500,"price":19},{"qty":1000,"price":17}]}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Sac d''expédition 30/40', 'Impression', 'pcs', 'R', 'approved', '{"sous_traitant_cost":37,"source":"Liste sous-traitant 2026","min_qty":200,"condition":"depuis 200 pcs","price_tiers":[{"qty":500,"price":25},{"qty":1000,"price":23}]}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Sac d''expédition 40/50', 'Impression', 'pcs', 'R', 'approved', '{"sous_traitant_cost":42,"source":"Liste sous-traitant 2026","min_qty":200,"condition":"depuis 200 pcs","price_tiers":[{"qty":500,"price":31}]}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Sac d''expédition 40/50 (1000 pcs)', 'Impression', 'pcs', 'S', 'approved', '{"sous_traitant_cost":28,"source":"Liste sous-traitant 2026","min_qty":1000,"condition":"à 1000 pcs","note":"Noir +20 Da"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Sac kraft Marron 20/25', 'Impression', 'pcs', 'S', 'approved', '{"sous_traitant_cost":57,"source":"Liste sous-traitant 2026","min_qty":200,"condition":"depuis 200 pcs","price_tiers":[{"qty":500,"price":53},{"qty":1000,"price":50}]}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Sac kraft Marron 24/28', 'Impression', 'pcs', 'S', 'approved', '{"sous_traitant_cost":65,"source":"Liste sous-traitant 2026","min_qty":200,"condition":"depuis 200 pcs","price_tiers":[{"qty":500,"price":61},{"qty":1000,"price":58}]}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Sac kraft Marron 28/33', 'Impression', 'pcs', 'S', 'approved', '{"sous_traitant_cost":77,"source":"Liste sous-traitant 2026","min_qty":200,"condition":"depuis 200 pcs","price_tiers":[{"qty":500,"price":73},{"qty":1000,"price":69}]}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Sac kraft Marron 45/33', 'Impression', 'pcs', 'S', 'approved', '{"sous_traitant_cost":82,"source":"Liste sous-traitant 2026","min_qty":200,"condition":"depuis 200 pcs","price_tiers":[{"qty":500,"price":78},{"qty":1000,"price":75}]}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Sac kraft Marron 45/43', 'Impression', 'pcs', 'S', 'approved', '{"sous_traitant_cost":87,"source":"Liste sous-traitant 2026","min_qty":200,"condition":"depuis 200 pcs","price_tiers":[{"qty":500,"price":82},{"qty":1000,"price":79}]}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Sac rigide Blanc 14/18', 'Impression', 'pcs', 'S', 'approved', '{"sous_traitant_cost":67,"source":"Liste sous-traitant 2026","min_qty":200,"condition":"depuis 200 pcs","price_tiers":[{"qty":500,"price":64},{"qty":1000,"price":61}]}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Sac rigide Blanc 17/24', 'Impression', 'pcs', 'S', 'approved', '{"sous_traitant_cost":72,"source":"Liste sous-traitant 2026","min_qty":200,"condition":"depuis 200 pcs","price_tiers":[{"qty":500,"price":69},{"qty":1000,"price":66}]}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Sac rigide Blanc 25/37', 'Impression', 'pcs', 'S', 'approved', '{"sous_traitant_cost":112,"source":"Liste sous-traitant 2026","min_qty":200,"condition":"depuis 200 pcs","price_tiers":[{"qty":500,"price":109},{"qty":1000,"price":106}]}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Sac rigide Blanc 32/45', 'Impression', 'pcs', 'S', 'approved', '{"sous_traitant_cost":175,"source":"Liste sous-traitant 2026","min_qty":200,"condition":"depuis 200 pcs","price_tiers":[{"qty":500,"price":172},{"qty":1000,"price":168}]}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Sac rigide Blanc 35/50', 'Impression', 'pcs', 'S', 'approved', '{"sous_traitant_cost":182,"source":"Liste sous-traitant 2026","min_qty":200,"condition":"depuis 200 pcs","price_tiers":[{"qty":500,"price":178},{"qty":1000,"price":175}]}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Sac rigide OFFSET 11/16 500P', 'Impression', 'pcs', 'S', 'approved', '{"sous_traitant_cost":90,"source":"Liste sous-traitant 2026","min_qty":500,"condition":"depuis 500 pcs","price_tiers":[{"qty":1000,"price":80},{"qty":5000,"price":70}]}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Sac rigide OFFSET 16/22 500P', 'Impression', 'pcs', 'S', 'approved', '{"sous_traitant_cost":110,"source":"Liste sous-traitant 2026","min_qty":500,"condition":"depuis 500 pcs","price_tiers":[{"qty":1000,"price":100},{"qty":5000,"price":90}]}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Sac rigide OFFSET 25/37 500P', 'Impression', 'pcs', 'S', 'approved', '{"sous_traitant_cost":125,"source":"Liste sous-traitant 2026","min_qty":500,"condition":"depuis 500 pcs","price_tiers":[{"qty":1000,"price":115},{"qty":5000,"price":100}]}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Sac rigide OFFSET 35/50 500P', 'Impression', 'pcs', 'S', 'approved', '{"sous_traitant_cost":190,"source":"Liste sous-traitant 2026","min_qty":500,"condition":"depuis 500 pcs","price_tiers":[{"qty":1000,"price":180},{"qty":5000,"price":170}]}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Shop simple', 'Impression', 'pcs', 'S', 'approved', '{"sous_traitant_cost":450,"source":"Liste sous-traitant 2026","min_qty":50,"condition":"min 50 pcs"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Shop noir', 'Impression', 'pcs', 'S', 'approved', '{"sous_traitant_cost":550,"source":"Liste sous-traitant 2026","min_qty":50,"condition":"min 50 pcs"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Shop transparent', 'Impression', 'pcs', 'S', 'approved', '{"sous_traitant_cost":600,"source":"Liste sous-traitant 2026","min_qty":50,"condition":"min 50 pcs"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Snap Up scratch 2,30*3', 'Impression', 'pcs', 'S', 'approved', '{"sous_traitant_cost":90000,"source":"Liste sous-traitant 2026"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Stylo simple sublimation', 'Impression', 'pcs', 'S', 'approved', '{"sous_traitant_cost":80,"source":"Liste sous-traitant 2026","min_qty":50,"condition":"min 50 pcs"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Stylo simple UV', 'Impression', 'pcs', 'S', 'approved', '{"sous_traitant_cost":85,"source":"Liste sous-traitant 2026","min_qty":50,"condition":"min 50 pcs"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Stylo Luxe UV', 'Impression', 'pcs', 'S', 'approved', '{"sous_traitant_cost":190,"source":"Liste sous-traitant 2026","min_qty":50,"condition":"min 50 pcs"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Tapis de souris', 'Impression', 'pcs', 'T', 'approved', '{"sous_traitant_cost":360,"source":"Liste sous-traitant 2026","min_qty":50,"condition":"min 50 pcs","note":"+60 Da pour impression Argent ou Doré"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('T-shirt demi manche col rond', 'Impression', 'pcs', 'T', 'approved', '{"sous_traitant_cost":1600,"source":"Liste sous-traitant 2026","min_qty":5,"condition":"depuis 5 pcs","price_tiers":[{"qty":50,"price":1300}]}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('T-shirt manche longue col rond', 'Impression', 'pcs', 'T', 'approved', '{"sous_traitant_cost":2000,"source":"Liste sous-traitant 2026","min_qty":5,"condition":"depuis 5 pcs","price_tiers":[{"qty":50,"price":1800}]}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('T-shirt demi manche Polo', 'Impression', 'pcs', 'T', 'approved', '{"sous_traitant_cost":1800,"source":"Liste sous-traitant 2026","min_qty":5,"condition":"depuis 5 pcs","price_tiers":[{"qty":50,"price":1600}]}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('T-shirt manche longue Polo', 'Impression', 'pcs', 'T', 'approved', '{"sous_traitant_cost":2200,"source":"Liste sous-traitant 2026","min_qty":5,"condition":"depuis 5 pcs","price_tiers":[{"qty":50,"price":2000}]}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Tote bag Blanc recto', 'Impression', 'pcs', 'T', 'approved', '{"sous_traitant_cost":460,"source":"Liste sous-traitant 2026","min_qty":50,"condition":"min 50 pcs"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Tote bag Blanc recto/verso', 'Impression', 'pcs', 'T', 'approved', '{"sous_traitant_cost":500,"source":"Liste sous-traitant 2026","min_qty":50,"condition":"min 50 pcs"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Tote bag Couleur recto', 'Impression', 'pcs', 'T', 'approved', '{"sous_traitant_cost":650,"source":"Liste sous-traitant 2026","min_qty":50,"condition":"min 50 pcs"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('Tote bag Couleur recto/verso', 'Impression', 'pcs', 'T', 'approved', '{"sous_traitant_cost":700,"source":"Liste sous-traitant 2026","min_qty":50,"condition":"min 50 pcs"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('X-Banner 20/30', 'Impression', 'pcs', 'X', 'approved', '{"sous_traitant_cost":4000,"source":"Liste sous-traitant 2026"}') on conflict do nothing;
+insert into products (name, default_technique, unit, category, status, attributes_json) values ('X-Banner 80/180', 'Impression', 'pcs', 'X', 'approved', '{"sous_traitant_cost":6500,"source":"Liste sous-traitant 2026"}') on conflict do nothing;
+
+commit;
+
+-- sync:1797149917896
+
+
+-- ######################## جزء: 19_seed_channels ########################
+
+-- الجزء 19: القنوات الخمس بألوانها
+
+begin;
+
+-- القنوات بألوانها (كما في النموذج الحي)
+insert into channels (name, color) values
+  ('Impression',   '#3b82f6'),
+  ('Sérigraphie',  '#f59e0b'),
+  ('Objets pub',   '#10b981'),
+  ('Grand format', '#8b5cf6'),
+  ('Sous-traitance','#ef4444')
+on conflict (name) do nothing;
+
+commit;
+
+-- sync:1797149920809
+
+
+-- ######################## جزء: 20_seed_settings ########################
+
+-- الجزء 20: الإعدادات
+
+begin;
+
+-- الإعدادات
+insert into settings (key, value) values
+  ('shop',        '{"name": "المطبعة", "timezone": "Africa/Algiers"}'),
+  ('notify',      '{"whatsapp_provider": "ultramsg", "notify_on": ["order_created", "line_finished", "stock_low"]}'),
+  ('stock_alerts', '{"default_min": 0, "adjust_requires_reason": true}'),
+  ('order_no',    '{"prefix": "CMD", "daily_reset": true}')
+on conflict (key) do update set value = excluded.value;
+
+commit;
+
+-- sync:1797149923808
+
+
+
+-- (يتبع في الدفعة الأخيرة...)
