@@ -2,7 +2,7 @@
 // app/page.tsx — الرئيسية: نبض اليوم الحقيقي من قاعدة البيانات
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { supabase } from "@/lib/supabase";
+import { supabase, SUPABASE_ENV_MISSING } from "@/lib/supabase";
 
 export default function HomePage() {
   const [stats, setStats] = useState({ ordersToday: 0, openLines: 0, finished: 0, urgent: 0 });
@@ -35,6 +35,13 @@ export default function HomePage() {
 
   return (
     <main className="mx-auto max-w-3xl px-3 py-5 sm:px-6">
+      {SUPABASE_ENV_MISSING && (
+        <div className="mb-4 rounded-2xl border-2 border-rose-500 bg-rose-50 p-4 text-sm text-rose-800">
+          <b>مشكلة إعدادات:</b> متغيرا البيئة <code>NEXT_PUBLIC_SUPABASE_URL</code> و
+          <code>NEXT_PUBLIC_SUPABASE_ANON_KEY</code> غير موجودين في Vercel.
+          أضيفهما في Settings → Environment Variables (Production + Preview) ثم Redeploy.
+        </div>
+      )}
       <h1 className="mb-1 text-2xl font-bold">منصة المطبعة</h1>
       <p className="mb-5 text-sm text-slate-500">Impression Numérique • Sérigraphie • Stock</p>
       <div className="grid grid-cols-2 gap-3">
