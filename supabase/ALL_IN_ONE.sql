@@ -1,4 +1,4 @@
--- ============================================================
+successfully downloaded text file (SHA: d97663dd7f44be55d2d20a7255c09dbbb2b6daf2)-- ============================================================
 -- ALL_IN_ONE.sql — السكربت النهائي الكامل بالترتيب الصحيح
 -- نفّذه مرة واحدة من فراغ (بعد 00_reset.sql إن أردت التصفية)
 -- المراحل: مخطط الجداول ← إشعارات ← تنظيف ← دوال ← RLS ← سياسات
@@ -361,3 +361,267 @@ drop policy if exists orders_delete_none on orders;
 create policy orders_delete_none on orders for delete using (is_manager()); -- أرشفة بدل الحذف
 
 
+-- ######################## جزء: 08_policies_lines_tasks ########################
+
+successfully downloaded text file (SHA: c8cb81ad32d0eca3978371635d29924dd1902769)-- الجزء 08: سياسات order_lines وexternal_jobs وtasks
+
+-- order_lines: الكل يقرأ؛ الكتابة حسب الدور
+drop policy if exists order_lines_select on order_lines;
+create policy order_lines_select on order_lines for select using (is_active_user());
+-- دوال وسيطة security definer: تفحص ملكية السطر دون تكرار RLS على order_lines
+create or replace function fn_line_allowed_for(p_line_id uuid) returns boolean as $
+  select exists (
+    select 1 from order_lines ol join orders o on o.id = ol.order_id
+    where ol.id = coalesce(
+            (select parent_line_id from order_lines where id = p_line_id),
+            p_line_id)
+      and o.commercial_id = auth.uid()
+      and o.etat not in ('finie','annule')
+  );
+$ language sql stable security definer set search_path = public;
+
+drop policy if exists order_lines_insert on order_lines;
+create policy order_lines_insert on order_lines for insert
+  with check (
+    current_role_of() in ('manager','commercial')
+    or (current_role_of() in ('infographe','serigraphe') and fn_line_allowed_for(order_lines.id))
+  );
+drop policy if exists order_lines_update on order_lines;
+create policy order_lines_update on order_lines for update
+  using (
+    is_manager()
+    or (current_role_of() = 'commercial' and exists (
+      select 1 from orders o where o.id = order_lines.order_id and o.commercial_id = auth.uid()))
+    or (current_role_of() in ('infographe','serigraphe') and exists (
+      select 1 from tasks t where t.order_line_id = order_lines.id and t.assignee_id = auth.uid()))
+  );
+
+-- external_jobs: تبعية لأسطر الطلبات
+drop policy if exists external_jobs_select on external_jobs;
+create policy external_jobs_select on external_jobs for select using (is_active_user());
+drop policy if exists external_jobs_write on external_jobs;
+create policy external_jobs_write on external_jobs for all
+  using (is_manager() or current_role_of() = 'commercial')
+  with check (is_manager() or current_role_of() = 'commercial');
+
+-- tasks: العامل يرى مهامه ويحدثها، المدير كل شيء
+drop policy if exists tasks_select on tasks;
+create policy tasks_select on tasks for select using (
+  is_manager() or assignee_id = auth.uid()
+  or (current_role_of() = 'commercial' and exists (
+    select 1 from order_lines ol join orders o on o.id = ol.order_id
+    where ol.id = tasks.order_line_id and o.commercial_id = auth.uid()))
+);
+drop policy if exists tasks_manager_write on tasks;
+create policy tasks_manager_write on tasks for all using (is_manager()) with check (is_manager());
+drop policy if exists tasks_assignee_update on tasks;
+create policy tasks_assignee_update on tasks for update
+  using (assignee_id = auth.uid())
+  with check (assignee_id = auth.uid());
+
+
+-- ######################## جزء: 09_policies_assets_logs_stock ########################
+
+successfully downloaded text file (SHA: 163e0a8ed77715e4a8cf93ac6d049332549e771a)-- الجزء 09: سياسات assets وسجلات المخزون والإشعارات
+
+-- assets: قراءة للجميع، رفع باسمه، حذف للمدير فقط
+drop policy if exists assets_select on assets;
+create policy assets_select on assets for select using (is_active_user());
+drop policy if exists assets_insert on assets;
+create policy assets_insert on assets for insert
+  with check (uploaded_by = auth.uid() or is_manager());
+drop policy if exists assets_delete on assets;
+create policy assets_delete on assets for delete using (is_manager());
+
+-- status_log / audit_log: قراءة للمدير، الإدراج آلي من Triggers (security definer)
+drop policy if exists status_log_manager_read on status_log;
+create policy status_log_manager_read on status_log for select using (is_manager());
+drop policy if exists audit_log_manager_read on audit_log;
+create policy audit_log_manager_read on audit_log for select using (is_manager());
+
+-- stock_items: كل النشطين يقرؤون، كتابة للمدير وأمين المخزن
+drop policy if exists stock_items_select on stock_items;
+create policy stock_items_select on stock_items for select using (is_active_user());
+drop policy if exists stock_items_write on stock_items;
+create policy stock_items_write on stock_items for all
+  using (current_role_of() in ('manager','storekeeper'))
+  with check (current_role_of() in ('manager','storekeeper'));
+
+-- stock_moves: قراءة للجميع، إدراج للمخزن/المدير/المنفذ، لا تعديل ولا حذف (دفتر)
+drop policy if exists stock_moves_select on stock_moves;
+create policy stock_moves_select on stock_moves for select using (is_active_user());
+drop policy if exists stock_moves_insert on stock_moves;
+create policy stock_moves_insert on stock_moves for insert
+  with check (
+    current_role_of() in ('manager','storekeeper')
+    or (current_role_of() in ('infographe','serigraphe') and user_id = auth.uid())
+  );
+
+-- notifications: ملكية شخصية؛ الإدراج من Triggers (security definer يتجاوز RLS)
+drop policy if exists notifications_select_own on notifications;
+create policy notifications_select_own on notifications for select using (user_id = auth.uid());
+drop policy if exists notifications_update_read on notifications;
+create policy notifications_update_read on notifications for update
+  using (user_id = auth.uid()) with check (user_id = auth.uid());
+
+-- push_subscriptions: كل مستخدم يدير اشتراكاته
+drop policy if exists push_subscriptions_own on push_subscriptions;
+create policy push_subscriptions_own on push_subscriptions for all
+  using (user_id = auth.uid()) with check (user_id = auth.uid());
+
+
+-- ######################## جزء: 10_trigger_audit ########################
+
+successfully downloaded text file (SHA: 3753283ea4b0ed9db2cf9a2e73f13c5c04f38f6f)-- الجزء 10: Trigger التدقيق الشامل
+
+-- ===== 5) Triggers التدقيق (كل إدراج وتعديل يُسجَّل حقل بحقل) =====
+create or replace function fn_audit_row() returns trigger as $$
+declare
+  rec_old jsonb; rec_new jsonb; k text; v_old text; v_new text;
+begin
+  if TG_OP = 'UPDATE' then
+    rec_old := to_jsonb(OLD); rec_new := to_jsonb(NEW);
+    for k in select jsonb_object_keys(rec_new) loop
+      v_old := rec_old ->> k; v_new := rec_new ->> k;
+      if coalesce(v_old, '~') is distinct from coalesce(v_new, '~') and k not in ('updated_at') then
+        insert into audit_log(table_name, record_id, field, old_value, new_value, user_id)
+        values (TG_TABLE_NAME, coalesce(rec_new->>'id', rec_old->>'id')::uuid, k, v_old, v_new, auth.uid());
+      end if;
+    end loop;
+    return NEW;
+  elsif TG_OP = 'INSERT' then
+    rec_new := to_jsonb(NEW);
+    insert into audit_log(table_name, record_id, field, old_value, new_value, user_id)
+    values (TG_TABLE_NAME, (rec_new->>'id')::uuid, '__insert', null, rec_new::text, auth.uid());
+    return NEW;
+  end if;
+  return null;
+end $$ language plpgsql security definer set search_path = public;
+
+do $$
+declare t text;
+begin
+  foreach t in array array[
+    'orders','order_lines','tasks','stock_items','external_jobs',
+    'customers','products','bom_lines','bom_versions','settings','users'
+  ] loop
+    execute format('drop trigger if exists trg_audit_%s on %I;', t, t);
+    execute format('create trigger trg_audit_%s after insert or update on %I for each row execute function fn_audit_row();', t, t);
+  end loop;
+end $$;
+
+-- sync:1797149890218
+
+
+-- ######################## جزء: 11_trigger_status_notify ########################
+
+successfully downloaded text file (SHA: a7183079b2f5940e8a14f848e2766ab242635c60)-- الجزء 11: سجل الحالة + إشعار Finie التلقائي
+
+-- ===== 6) سجل الحالة التلقائي: كل تغيير Etat في order_lines =====
+create or replace function fn_status_log() returns trigger as $$
+begin
+  if OLD.etat is distinct from NEW.etat then
+    insert into status_log(order_line_id, old_etat, new_etat, user_id)
+    values (NEW.id, OLD.etat, NEW.etat, auth.uid());
+  end if;
+  return NEW;
+end $$ language plpgsql security definer set search_path = public;
+
+drop trigger if exists trg_status_log on order_lines;
+create trigger trg_status_log after update of etat on order_lines
+  for each row when (OLD.etat is distinct from NEW.etat)
+  execute function fn_status_log();
+
+-- ===== 7) إشعار Finie التلقائي: للـ Commercial وللمصور =====
+create or replace function fn_notify_finished() returns trigger as $$
+declare
+  o orders; c_name text; a_text text; q numeric;
+begin
+  if NEW.etat = 'finie' and OLD.etat is distinct from 'finie' then
+    select * into o from orders where id = NEW.order_id;
+    select article_text, quantite into a_text, q from order_lines where id = NEW.id;
+    select name into c_name from customers where id = o.customer_id;
+
+    insert into notifications(user_id, type, title, body, link)
+    values (o.commercial_id, 'order_ready',
+      'الطلب جاهز للتسليم',
+      c_name || ' — ' || a_text || ' × ' || q, '/line/' || NEW.id::text);
+
+    if NEW.photographer_id is not null then
+      insert into notifications(user_id, type, title, body, link)
+      values (NEW.photographer_id, 'photo_needed',
+        'طلب منتهٍ بانتظار التصوير',
+        c_name || ' — ' || a_text || ' × ' || q, '/line/' || NEW.id::text || '/media');
+    end if;
+  end if;
+  return NEW;
+end $$ language plpgsql security definer set search_path = public;
+
+drop trigger if exists trg_notify_finished on order_lines;
+create trigger trg_notify_finished after update of etat on order_lines
+  for each row when (NEW.etat = 'finie')
+  execute function fn_notify_finished();
+
+-- sync:1797149893117
+
+
+-- ######################## جزء: 12_storage ########################
+
+successfully downloaded text file (SHA: 1e05e867925482947ef8d987eb332ae6eab3326f)-- الجزء 12: سياسات Storage لملفات الطلبات
+
+-- ===== 8) سياسات Storage لمجلد ملفات الطلبات =====
+insert into storage.buckets (id, name, public) values ('assets', 'assets', false)
+  on conflict (id) do nothing;
+
+drop policy if exists assets_bucket_read on storage.objects;
+create policy assets_bucket_read on storage.objects for select
+  using (bucket_id = 'assets' and is_active_user());
+
+drop policy if exists assets_bucket_insert on storage.objects;
+create policy assets_bucket_insert on storage.objects for insert
+  with check (bucket_id = 'assets' and is_active_user());
+
+drop policy if exists assets_bucket_update on storage.objects;
+create policy assets_bucket_update on storage.objects for update
+  using (bucket_id = 'assets' and is_active_user()
+         and (owner_id = auth.uid()::text or is_manager()));
+
+drop policy if exists assets_bucket_delete on storage.objects;
+create policy assets_bucket_delete on storage.objects for delete
+  using (bucket_id = 'assets' and is_manager());
+
+-- ===== 9) ملاحظات تشغيلية =====
+-- - لا حذف نهائي: archived/active فقط؛ الحذف للمدير لطوارئ الجرد.
+-- - الدوال security definer تتجاوز RLS عمداً للتسجيل الآلي.
+-- - تحديث المخزون = حركة جديدة في stock_moves دائماً.
+-- - عمود p256dh/auth في push_subscriptions: الحقل اسمه auth_token لتجنب التعارض.
+
+-- sync:1797149896261
+
+
+-- ######################## جزء: 13_migration_catalog_attrs ########################
+
+successfully downloaded text file (SHA: 4ab36fc689a7f285f1922a42c290ee41e3186628)-- الجزء 13: سمات الكتالوج وعرض السعر حسب الكمية
+
+-- 1) عمود سمات JSON للمنتجات: سعر الوسيط، الحد الأدنى، شرائح الكمية، ملاحظات
+alter table products add column if not exists attributes_json jsonb not null default '{}';
+create index if not exists products_attrs_gin on products using gin (attributes_json);
+
+-- 2) عرض السعر حسب الكمية من شرائح الكتالوج
+create or replace view product_price_for_qty as
+select p.id as product_id, p.name, t.qty as from_qty, t.price as unit_cost
+from products p,
+     jsonb_to_recordset(coalesce(p.attributes_json->'price_tiers', '[]'::jsonb))
+       as t(qty numeric, price numeric)
+union all
+select p.id, p.name, coalesce((p.attributes_json->>'min_qty')::numeric, 0),
+       (p.attributes_json->>'sous_traitant_cost')::numeric
+from products p
+where p.attributes_json->'price_tiers' is null or p.attributes_json->'price_tiers' = '[]'::jsonb;
+
+-- تفرّد اسم المنتج: يجعل on conflict do nothing فعالاً في أجزاء الكتالوج
+create unique index if not exists products_name_uk on products (name);
+
+
+
+-- (يتبع في الدفعة التالية...)
