@@ -192,7 +192,7 @@ alter table settings enable row level security;
 
 create or replace function current_role_of() returns user_role as $$
   select role from users where id = auth.uid();
-$$ language sql stable security definer;
+$$$ language sql stable security definer;
 
 -- مدير: كل شيء. أمثلة السياسات (تستكمل لكل جدول بنفس النمط):
 create policy orders_manager_all on orders for all
@@ -253,15 +253,15 @@ end $$;
 -- ===== 2) دوال مساعدة (Security Definer لتجنب الاستعلام التكراري في RLS) =====
 create or replace function current_role_of() returns user_role as $$
   select role from users where id = auth.uid();
-$$ language sql stable security definer set search_path = public;
+$$$ language sql stable security definer set search_path = public;
 
 create or replace function is_manager() returns boolean as $$
   select current_role_of() = 'manager';
-$$ language sql stable security definer set search_path = public;
+$$$ language sql stable security definer set search_path = public;
 
 create or replace function is_active_user() returns boolean as $$
   select exists(select 1 from users where id = auth.uid() and active);
-$$ language sql stable security definer set search_path = public;
+$$$ language sql stable security definer set search_path = public;
 
 -- sync:1797149884073
 
@@ -369,7 +369,7 @@ create policy orders_delete_none on orders for delete using (is_manager()); -- �
 drop policy if exists order_lines_select on order_lines;
 create policy order_lines_select on order_lines for select using (is_active_user());
 -- دوال وسيطة security definer: تفحص ملكية السطر دون تكرار RLS على order_lines
-create or replace function fn_line_allowed_for(p_line_id uuid) returns boolean as $
+create or replace function fn_line_allowed_for(p_line_id uuid) returns boolean as $$
   select exists (
     select 1 from order_lines ol join orders o on o.id = ol.order_id
     where ol.id = coalesce(
@@ -378,7 +378,7 @@ create or replace function fn_line_allowed_for(p_line_id uuid) returns boolean a
       and o.commercial_id = auth.uid()
       and o.etat not in ('finie','annule')
   );
-$ language sql stable security definer set search_path = public;
+$$ language sql stable security definer set search_path = public;
 
 drop policy if exists order_lines_insert on order_lines;
 create policy order_lines_insert on order_lines for insert
@@ -961,4 +961,133 @@ commit;
 
 
 
--- (يتبع في الدفعة الأخيرة...)
+-- ######################## جزء: 21_seed_users_template ########################
+
+-- الجزء 21: المستخدمون (عدّل UUIDs قبل التنفيذ — مؤجل إلى يوم الربط)
+
+-- المستخدمون: استبدل '<UUID>' بمعرفات auth.users بعد إنشاء الحسابات
+-- مثال:
+-- insert into users (id, name, role, phone) values
+--   ('<UUID-manager>',      'Reffaa Nono', 'manager',     null),
+--   ('<UUID-commercial>',   'Charaf',      'commercial',  null),
+--   ('<UUID-infographe>',   'Omar',        'infographe',  null),
+--   ('<UUID-serigraphe>',   'Yacin',       'serigraphe',  null);
+
+commit;
+
+-- ⚠️ هذا الملف قالب فقط ولا ينفَّذ آلياً: يُلغى التعليق يوم الربط بعد إنشاء حسابات Auth
+
+
+-- ######################## جزء: 22_seed_stock ########################
+
+-- الجزء 22: عناصر مخزون البداية
+
+-- ============================================================
+-- 06_stock_seed.sql — عناصر مخزون البداية (قابلة للتعديل والحذف)
+-- ⚠️ الرصيد يبدأ صفراً دائماً: أدخل الكمية الأولى بحركة دخول من التطبيق
+-- ============================================================
+begin;
+
+create unique index if not exists stock_items_name_uk on stock_items (name);
+
+insert into stock_items (name, unit, min_qty, default_supplier, attributes) values
+  -- الحبر والألواح (بدون ملف — تُدار من التطبيق)
+  ('Encre noire (L)',           'L',      2,  null, '{"type": "encre"}'),
+  ('Encre cyan (L)',            'L',      1,  null, '{"type": "encre"}'),
+  ('Encre magenta (L)',         'L',      1,  null, '{"type": "encre"}'),
+  ('Encre jaune (L)',           'L',      1,  null, '{"type": "encre"}'),
+  ('Encre enluminure UV (L)',   'L',      1,  null, '{"type": "encre"}'),
+  -- الورق والكرتون
+  ('Papier 80G A4 (rame)',      'rame',   5,  null, '{"type": "papier"}'),
+  ('Papier 150G A3 (feuille)',  'feuille',200, null, '{"type": "papier"}'),
+  ('Papier 250G A3 (feuille)',  'feuille',200, null, '{"type": "papier"}'),
+  ('Carte 350G A4 (feuille)',   'feuille',100, null, '{"type": "papier"}'),
+  ('NCR rouge A6 (feuille)',    'feuille',100, null, '{"type": "papier"}'),
+  ('Kraft (feuille)',           'feuille',100, null, '{"type": "papier"}'),
+  -- الوسائط الكبيرة
+  ('Vinyle blanc (m²)',         'm2',     20, null, '{"type": "media"}'),
+  ('Bach PVC (m²)',             'm2',     20, null, '{"type": "media"}'),
+  ('Toile Roll UP (m²)',        'm2',     10, null, '{"type": "media"}'),
+  ('Film pelliculage (m²)',     'm2',     15, null, '{"type": "media"}'),
+  -- المستهلكات
+  ('Adhésif découpe (m²)',      'm2',     10, null, '{"type": "consommable"}'),
+  ('Plaque sérigraphie (pièce)','pcs',    10, null, '{"type": "serigraphie"}'),
+  ('Émulsion sérigraphie (L)',  'L',      1,  null, '{"type": "serigraphie"}'),
+  ('T-shirt blanc (pièce)',     'pcs',    20, null, '{"type": "support"}'),
+  ('Tote bag blanc (pièce)',    'pcs',    20, null, '{"type": "support"}')
+on conflict do nothing;
+
+commit;
+-- بعد التنفيذ: افتح تطبيق المخزون وأدخل الأرصدة الفعلية بحركات "دخول/Stock initial"
+
+-- sync:1797149926593
+
+
+-- ######################## جزء: 23_open_mode ########################
+
+-- ============================================================
+-- 23_open_mode.sql — الوضع المفتوح المؤقت: بلا تسجيل دخول، الكل يرى الكل
+-- يُلغى يوم تفعيل المصادقة: drop policy if exists open_mode_... على كل جدول
+-- ============================================================
+
+-- 1) ربط users.id بحسابات auth يُلغى مؤقتاً (سيتعاد في يوم الربط)
+alter table users drop constraint if exists users_id_fkey;
+
+-- 2) سياسات مفتوحة لكل الجداول: anon + authenticated يرون ويكتبون كل شيء
+do $$
+declare t text;
+begin
+  foreach t in array array[
+    'users','channels','customers','products','product_variants','product_aliases',
+    'bom_versions','bom_lines','stock_items','stock_moves','orders','order_lines',
+    'external_jobs','tasks','assets','status_log','notifications','settings',
+    'audit_log','push_subscriptions'
+  ] loop
+    execute format('drop policy if exists open_mode on %I;', t);
+    execute format('create policy open_mode on %I for all to anon, authenticated using (true) with check (true);', t);
+  end loop;
+end $$;
+
+-- 3) Storage: قراءة ورفع مفتوحان مؤقتاً
+drop policy if exists open_mode_storage_read on storage.objects;
+create policy open_mode_storage_read on storage.objects for select to anon, authenticated
+  using (bucket_id = 'assets');
+drop policy if exists open_mode_storage_write on storage.objects;
+create policy open_mode_storage_write on storage.objects for insert to anon, authenticated
+  with check (bucket_id = 'assets');
+
+-- ⚠️ ملاحظة: التدقيق ودفتر الحركات والإشعارات يعملون كما هم،
+-- لكن user_id يبقى فارغاً من غير المسجلين — التطبيق يعوّضه بـ "المستخدم الفاعل".
+
+
+-- ######################## جزء: 24_seed_users_open ########################
+
+-- ============================================================
+-- 24_seed_users_open.sql — مستخدمو الفريق في الوضع المفتوح
+-- معرفات ثابتة (الوضع المفتوح لا يربط بحسابات auth). يوم الربط تُستبدل
+-- بهوية حسابات Auth الحقيقية عبر جزء 21.
+-- ============================================================
+begin;
+
+insert into users (id, name, role, phone, active) values
+  ('00000000-0000-4000-8000-000000000001', 'Reffaa Nono', 'manager',    null, true),
+  ('00000000-0000-4000-8000-000000000002', 'Charaf',     'commercial', null, true),
+  ('00000000-0000-4000-8000-000000000003', 'Omar',       'infographe', null, true),
+  ('00000000-0000-4000-8000-000000000004', 'Yacin',      'serigraphe', null, true)
+on conflict (id) do update set name = excluded.name, role = excluded.role, active = true;
+
+commit;
+
+
+-- ######################## جزء: 25_envoyer_pour ########################
+
+-- ============================================================
+-- 25_envoyer_pour.sql — خيارات قائمة Envoyer pour (قابلة للتعديل من الإعدادات لاحقاً)
+-- ============================================================
+insert into settings (key, value) values
+  ('envoyer_pour', '{"options": ["Offset", "Découpe", "Pelliculage", "Broderie", "Fabricant T-shirt", "Fabricant sacs", "Carton", "Autre"]}')
+on conflict (key) do update set value = excluded.value;
+
+
+
+-- ============================ نهاية السكربت — قاعدة البيانات جاهزة ============================

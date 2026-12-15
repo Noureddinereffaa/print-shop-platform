@@ -4,7 +4,7 @@
 drop policy if exists order_lines_select on order_lines;
 create policy order_lines_select on order_lines for select using (is_active_user());
 -- دوال وسيطة security definer: تفحص ملكية السطر دون تكرار RLS على order_lines
-create or replace function fn_line_allowed_for(p_line_id uuid) returns boolean as $
+create or replace function fn_line_allowed_for(p_line_id uuid) returns boolean as $$
   select exists (
     select 1 from order_lines ol join orders o on o.id = ol.order_id
     where ol.id = coalesce(
@@ -13,7 +13,7 @@ create or replace function fn_line_allowed_for(p_line_id uuid) returns boolean a
       and o.commercial_id = auth.uid()
       and o.etat not in ('finie','annule')
   );
-$ language sql stable security definer set search_path = public;
+$$ language sql stable security definer set search_path = public;
 
 drop policy if exists order_lines_insert on order_lines;
 create policy order_lines_insert on order_lines for insert
