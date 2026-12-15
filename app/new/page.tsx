@@ -31,6 +31,9 @@ export default function NewOrderPage() {
   const [urgent, setUrgent] = useState(false);
   const [lines, setLines] = useState<Line[]>([emptyLine()]);
   const [me, setMeS] = useState<any>(null);
+  const [destinations, setDestinations] = useState<string[]>([
+    "Offset", "Découpe", "Pelliculage", "Broderie", "Fabricant T-shirt", "Fabricant sacs", "Autre"
+  ]);
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState("");
 
@@ -39,6 +42,8 @@ export default function NewOrderPage() {
       const { data: ch } = await supabase.from("channels").select("id, name, color").eq("active", true);
       setChannels(ch ?? []);
       if (ch?.length) setChannelId(ch[0].id);
+      const { data: cfg } = await supabase.from("settings").select("value").eq("key", "envoyer_pour").maybeSingle();
+      if (cfg?.value?.options?.length) setDestinations(cfg.value.options);
       const u = await getMe();
       setMeS(u);
       if (!u) setErr("لا مستخدمين بعد — نفّذ الجزء 24 (بذور المستخدمين)");
@@ -66,8 +71,9 @@ export default function NewOrderPage() {
     setLines((ls) => ls.map((l, k) => (k === i ? { ...l, ...patch } : l)));
 
   const valid = useMemo(() =>
-    channelId && customerId && me && lines.every((l) => l.article_text.trim() && Number(l.quantite) > 0),
-  [channelId, customerId, lines, me]);
+    !!channelId && !!(customerId || customer.trim()) && !!me
+      && lines.every((l) => l.article_text.trim() && Number(l.quantite) > 0),
+  [channelId, customerId, customer, lines, me]);
 
   const submit = async () => {
     setErr(""); setSaving(true);
@@ -172,8 +178,11 @@ export default function NewOrderPage() {
             </div>
             <div className="col-span-2 sm:col-span-1">
               <label className="mb-1 block text-xs font-semibold text-slate-500">Envoyer pour</label>
-              <input value={l.external_to} onChange={(e) => setLine(i, { external_to: e.target.value })}
-                className="w-full rounded-xl border border-slate-300 px-3 py-2.5" placeholder="اختياري" />
+              <select value={l.external_to} onChange={(e) => setLine(i, { external_to: e.target.value })}
+                className="w-full rounded-xl border border-slate-300 px-3 py-2.5 bg-white">
+                <option value="">—</option>
+                {destinations.map((d) => <option key={d} value={d}>{d}</option>)}
+              </select>
             </div>
           </div>
           <div className="mt-2">
