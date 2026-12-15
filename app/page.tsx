@@ -1,16 +1,55 @@
-import NavBar from "@/components/NavBar";
+"use client";
+// app/page.tsx — الرئيسية: نبض اليوم الحقيقي من قاعدة البيانات
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { supabase } from "@/lib/supabase";
 
-export default function Page() {
+export default function HomePage() {
+  const [stats, setStats] = useState({ ordersToday: 0, openLines: 0, finished: 0, urgent: 0 });
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    (async () => {
+      const today = new Date().toISOString().slice(0, 10);
+      const [o, l] = await Promise.all([
+        supabase.from("orders").select("id, priority").eq("date", today),
+        supabase.from("order_lines").select("id, etat, order_id!inner(date)"),
+      ]);
+      const lines = (l.data ?? []) as any[];
+      setStats({
+        ordersToday: (o.data ?? []).length,
+        urgent: (o.data ?? []).filter((x: any) => x.priority === "urgent").length,
+        openLines: lines.filter((x) => x.etat === "en_attente" || x.etat === "en_cours").length,
+        finished: lines.filter((x) => x.etat === "finie").length,
+      });
+      setLoading(false);
+    })();
+  }, []);
+
+  const cards = [
+    { label: "طلبات اليوم", value: stats.ordersToday, color: "bg-rose-600", href: "/impression" },
+    { label: "أسطر قيد العمل", value: stats.openLines, color: "bg-amber-500", href: "/impression" },
+    { label: "منتهية اليوم", value: stats.finished, color: "bg-emerald-600", href: "/impression" },
+    { label: "عاجلة", value: stats.urgent, color: "bg-slate-900", href: "/impression" },
+  ];
+
   return (
-    <div>
-      <NavBar />
-      <main className="mx-auto max-w-7xl px-3 py-6 sm:px-6">
-        <h1 className="mb-2 text-lg font-black">منصة إدارة طلبات المطبعة</h1>
-        <p className="mb-6 text-sm text-slate-500">الصفحة الرئيسية: توجه إلى Impression Numérique</p>
-        <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-400">
-          تُوصل هذه الصفحة بجداول Supabase (order_lines وغيرها) وفق docs/plan.md — انسخ المنطق من demo/print-shop-demo.tsx
-        </div>
-      </main>
-    </div>
+    <main className="mx-auto max-w-3xl px-3 py-5 sm:px-6">
+      <h1 className="mb-1 text-2xl font-bold">منصة المطبعة</h1>
+      <p className="mb-5 text-sm text-slate-500">Impression Numérique • Sérigraphie • Stock</p>
+      <div className="grid grid-cols-2 gap-3">
+        {cards.map((c) => (
+          <Link key={c.label} href={c.href}
+            className={c.color + " rounded-2xl p-4 text-white shadow-sm transition hover:opacity-90"}>
+            <div className="text-3xl font-black">{loading ? "…" : c.value}</div>
+            <div className="mt-1 text-xs opacity-80">{c.label}</div>
+          </Link>
+        ))}
+      </div>
+      <Link href="/new"
+        className="mt-5 block rounded-2xl bg-rose-600 py-4 text-center text-lg font-bold text-white shadow">
+        + طلب جديد
+      </Link>
+    </main>
   );
 }
