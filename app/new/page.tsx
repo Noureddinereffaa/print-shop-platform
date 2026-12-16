@@ -1,5 +1,5 @@
 "use client";
-// app/new/page.tsx — إنشاء طلب جديد (الوضع المفتوح: المستخدم الفاعل من الإعدادات)
+// app/new/page.tsx — إنشاء طلب جديد: تصفح بالفئة + بحث ذكي + المستخدم الفاعل
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
@@ -31,15 +31,17 @@ export default function NewOrderPage() {
   const [urgent, setUrgent] = useState(false);
   const [lines, setLines] = useState<Line[]>([emptyLine()]);
   const [me, setMeS] = useState<any>(null);
-  const [destinations, setDestinations] = useState<string[]>([
-    "Offset", "Découpe", "Pelliculage", "Broderie", "Fabricant T-shirt", "Fabricant sacs", "Autre"
-  ]);
+  const [destinations, setDestinations] = useState<string[]>([]);
+  const [categories, setCategories] = useState<{ cat: string; count: number }[]>([]);
+  const [activeCat, setActiveCat] = useState<string>("");
+  const [catProducts, setCatProducts] = useState<any[]>([]);
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState("");
 
   useEffect(() => {
     (async () => {
-      const { data: ch } = await supabase.from("channels").select("id, name, color").eq("active", true);
+      const { data: ch, error: che } = await supabase.from("channels").select("id, name, color").eq("active", true);
+      if (che) setErr("قنوات: " + che.message);
       setChannels(ch ?? []);
       if (ch?.length) setChannelId(ch[0].id);
       const { data: cfg } = await supabase.from("settings").select("value").eq("key", "envoyer_pour").maybeSingle();
@@ -47,13 +49,34 @@ export default function NewOrderPage() {
       const u = await getMe();
       setMeS(u);
       if (!u) setErr("لا مستخدمين بعد — نفّذ الجزء 24 (بذور المستخدمين)");
+      // الفئات مع عدد أصنافها
+      const { data: prods, error: pe } = await supabase.from("products").select("name, category");
+      if (pe) { setErr("كتالوج: " + pe.message); return; }
+      const map = new Map<string, number>();
+      (prods ?? []).forEach((p: any) => map.set(p.category ?? "أخرى", (map.get(p.category ?? "أخرى") ?? 0) + 1));
+      setCategories([...map.entries()].map(([cat, count]) => ({ cat, count })).sort((a, b) => a.cat.localeCompare(b.cat)));
     })();
   }, []);
 
+  const openCategory = async (cat: string) => {
+    setActiveCat(cat);
+    setCatProducts([]);
+    const { data, error } = await supabase
+      .from("products").select("id, name, attributes_json").eq("category", cat).order("name");
+    if (error) { setErr("كتالوج: " + error.message); return; }
+    setCatProducts(data ?? []);
+  };
+
+  const pickProduct = (i: number, p: any) => {
+    setLine(i, { article_text: p.name, product_id: p.id });
+    setActiveCat(""); setCatProducts([]);
+  };
+
   const fetchProducts = async (q: string): Promise<SmartOption[]> => {
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from("products").select("id, name, unit, category, attributes_json")
       .ilike("name", `%${q}%`).limit(8);
+    if (error) { setErr("كتالوج: " + error.message); return []; }
     return (data ?? []).map((p: any) => ({
       id: p.id, title: p.name,
       subtitle: `تكلفة ${p.attributes_json?.sous_traitant_cost ?? "—"} دج`
@@ -62,8 +85,9 @@ export default function NewOrderPage() {
     }));
   };
   const fetchCustomers = async (q: string): Promise<SmartOption[]> => {
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from("customers").select("id, name").ilike("name", `%${q}%`).limit(8);
+    if (error) { setErr("عملاء: " + error.message); return []; }
     return (data ?? []).map((c: any) => ({ id: c.id, title: c.name, raw: c }));
   };
 
@@ -133,7 +157,8 @@ export default function NewOrderPage() {
           <div>
             <label className="mb-1 block text-xs font-semibold text-slate-500">Canal</label>
             <select value={channelId} onChange={(e) => setChannelId(e.target.value)}
-              className="w-full rounded-xl border border-slate-300 px-3 py-2.5">
+              className="w-full rounded-xl border border-slate-300 px-3 py-2.5 bg-white">
+              {channels.length === 0 && <option value="">لا قنوات — نفّذ الجزء 19</option>}
               {channels.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
           </div>
@@ -159,10 +184,45 @@ export default function NewOrderPage() {
                 className="text-xs text-slate-400 hover:text-rose-600">حذف</button>
             )}
           </div>
-          <SmartInput label="Article" fetchOptions={fetchProducts} value={l.article_text}
+          <SmartInput label="Article (بحث حر)" fetchOptions={fetchProducts} value={l.article_text}
             onValueChange={(v) => setLine(i, { article_text: v, product_id: null })}
             onSelect={(o) => setLine(i, { article_text: o.title, product_id: o.id })}
-            placeholder="ابحث في الكتالوج (202 صنفاً)…" />
+            placeholder="اكتب للبحث في 202 صنف…" />
+
+          {/* التصفح بالفئات */}
+          <button type="button" onClick={() => setActiveCat(activeCat ? "" : "browse")}
+            className="mt-2 text-xs font-bold text-rose-600">
+            {activeCat ? "▲ إخفاء الفئات" : "▼ تصفح بالفئة"}
+          </button>
+          {activeCat === "browse" && (
+            <div className="mt-2 flex flex-wrap gap-2">
+              {categories.length === 0 && <span className="text-xs text-slate-400">لا أصناف — الكتالوج فارغ (نفّذ الأجزاء 15-18)</span>}
+              {categories.map((c) => (
+                <button key={c.cat} type="button" onClick={() => openCategory(c.cat)}
+                  className="rounded-full bg-slate-100 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-rose-100">
+                  {c.cat} ({c.count})
+                </button>
+              ))}
+            </div>
+          )}
+          {activeCat && activeCat !== "browse" && (
+            <div className="mt-2 max-h-56 overflow-y-auto rounded-xl border border-slate-200">
+              <button type="button" onClick={() => { setActiveCat("browse"); setCatProducts([]); }}
+                className="block w-full border-b border-slate-100 bg-slate-50 px-3 py-2 text-right text-xs font-bold text-slate-500">
+                ← كل الفئات
+              </button>
+              {catProducts.map((p) => (
+                <button key={p.id} type="button" onClick={() => pickProduct(i, p)}
+                  className="block w-full border-b border-slate-100 px-3 py-2 text-right last:border-0 hover:bg-rose-50">
+                  <span className="text-sm font-semibold text-slate-800">{p.name}</span>
+                  {p.attributes_json?.sous_traitant_cost != null && (
+                    <span className="ms-2 text-xs text-slate-400">{p.attributes_json.sous_traitant_cost} دج</span>
+                  )}
+                </button>
+              ))}
+            </div>
+          )}
+
           <div className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-3">
             <div>
               <label className="mb-1 block text-xs font-semibold text-slate-500">Quantité</label>
@@ -172,7 +232,7 @@ export default function NewOrderPage() {
             <div>
               <label className="mb-1 block text-xs font-semibold text-slate-500">Déstiner à</label>
               <select value={l.technique} onChange={(e) => setLine(i, { technique: e.target.value })}
-                className="w-full rounded-xl border border-slate-300 px-3 py-2.5">
+                className="w-full rounded-xl border border-slate-300 px-3 py-2.5 bg-white">
                 {TECHNIQUES.map((t) => <option key={t}>{t}</option>)}
               </select>
             </div>
@@ -181,7 +241,7 @@ export default function NewOrderPage() {
               <select value={l.external_to} onChange={(e) => setLine(i, { external_to: e.target.value })}
                 className="w-full rounded-xl border border-slate-300 px-3 py-2.5 bg-white">
                 <option value="">—</option>
-                {destinations.map((d) => <option key={d} value={d}>{d}</option>)}
+                {(destinations.length ? destinations : ["Offset","Découpe","Pelliculage","Broderie","Autre"]).map((d) => <option key={d} value={d}>{d}</option>)}
               </select>
             </div>
           </div>
