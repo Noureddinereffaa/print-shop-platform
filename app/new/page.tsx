@@ -54,7 +54,7 @@ export default function NewOrderPage() {
       if (pe) { setErr("كتالوج: " + pe.message); return; }
       const map = new Map<string, number>();
       (prods ?? []).forEach((p: any) => map.set(p.category ?? "أخرى", (map.get(p.category ?? "أخرى") ?? 0) + 1));
-      setCategories([...map.entries()].map(([cat, count]) => ({ cat, count })).sort((a, b) => a.cat.localeCompare(b.cat)));
+      setCategories(Array.from(map.entries()).map(([cat, count]) => ({ cat, count })).sort((a, b) => a.cat.localeCompare(b.cat)));
     })();
   }, []);
 
