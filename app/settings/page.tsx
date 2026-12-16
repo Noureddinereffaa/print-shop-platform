@@ -45,6 +45,11 @@ export default function SettingsPage() {
       <section className="mb-4 rounded-2xl border border-slate-200 bg-white p-3">
         <h2 className="mb-1 text-sm font-bold">من يتحدث الآن؟</h2>
         <p className="mb-3 text-xs text-slate-400">كل حركة طلب أو مخزون ستُنسب لهذا الاسم على هذا الجهاز</p>
+        {users.length === 0 && (
+          <div className="mb-2 rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-800">
+            لا مستخدمين بعد — نفّذ الأجزاء 23 و24 من supabase/parts
+          </div>
+        )}
         <div className="grid grid-cols-2 gap-2">
           {users.map((u) => (
             <button key={u.id} onClick={() => switchTo(u.id)}
