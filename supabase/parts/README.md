@@ -24,3 +24,8 @@
 | 20 | 20_seed_settings | الإعدادات | الآن |
 | 21 | 21_seed_users_template | المستخدمون بأدوارهم | يوم الربط فقط |
 | 22 | 22_seed_stock | عناصر المخزون الأولية | الآن |
+| 23 | 23_open_mode | الوضع المفتوح: سياسات بلا تسجيل دخول | الآن |
+| 24 | 24_seed_users_open | بذور الفريق (4 مستخدمين) | الآن |
+| 25 | 25_envoyer_pour | خيارات قائمة Envoyer pour | الآن |
+| 26 | 26_grants_realtime | منح anon/authenticated + Realtime | الآن |
+| 27 | 27_security_invoker_views | إصلاح Linter: الـViews تفرض RLS | الآن |

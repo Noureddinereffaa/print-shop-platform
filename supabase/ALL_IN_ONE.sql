@@ -96,12 +96,13 @@ create table stock_moves (
 create index on stock_moves (item_id, created_at);
 
 -- الكمية الحالية تُحسب دائماً من الدفتر ولا تُعدَّل مباشرة
-create view stock_balances as
+-- security_invoker = on: يفرض RLS للمستعلم بدل المالك (Linter: security_definer_view)
+create view stock_balances with (security_invoker = true) as
 select item_id,
        sum(case direction when 'in' then qty when 'out' then -qty else 0 end) as on_hand_qty
 from stock_moves group by item_id;
 
-create view stock_reserved as
+create view stock_reserved with (security_invoker = true) as
 select item_id, sum(qty) as reserved_qty
 from stock_moves where reason like 'RESERVE%' group by item_id;
 
@@ -632,7 +633,8 @@ alter table products add column if not exists attributes_json jsonb not null def
 create index if not exists products_attrs_gin on products using gin (attributes_json);
 
 -- 2) عرض السعر حسب الكمية من شرائح الكتالوج
-create or replace view product_price_for_qty as
+-- security_invoker = on: يفرض RLS للمستعلم بدل المالك (Linter: security_definer_view)
+create or replace view product_price_for_qty with (security_invoker = true) as
 select p.id as product_id, p.name, t.qty as from_qty, t.price as unit_cost
 from products p,
      jsonb_to_recordset(coalesce(p.attributes_json->'price_tiers', '[]'::jsonb))
