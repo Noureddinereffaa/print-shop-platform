@@ -43,7 +43,17 @@ function monthRange(ym: string) {
 
 export default function DashboardPage() {
   const [tab, setTab] = useState<"summary" | "stock" | "admin">("summary");
-  const [month, setMonth] = useState<string>("2026-11");
+  const [month, setMonth] = useState<string>(() => {
+    const ym = new Date().toISOString().slice(0, 7);
+    return MONTHS_DASH.includes(ym) ? ym : "2026-11";
+  });
+
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      const t = new URLSearchParams(window.location.search).get("tab");
+      if (t === "stock" || t === "admin" || t === "summary") setTab(t);
+    }
+  }, []);
   const [me, setMe] = useState<any | null>(null);
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState<string>("");
@@ -88,7 +98,7 @@ export default function DashboardPage() {
       loadStockWithBalances(),
       supabase.from("stock_moves").select("*, stock_items(name, unit), users(name)").order("created_at", { ascending: false }).limit(40),
       supabase.from("external_jobs").select("*, order_lines(id, article_text, quantite, etat, orders(order_no, date, customers(name)))").is("return_date", null).order("sent_date", { ascending: false }).limit(30),
-      supabase.from("order_lines").select("id, article_text, quantite, etat, origin, photographer_id, orders(date, customers(name)), assets(id)").eq("etat", "finie").order("created_at", { ascending: false }).limit(60),
+      supabase.from("order_lines").select("id, article_text, quantite, etat, origin, photographer_id, orders(date, customers(name)), assets(id)").eq("etat", "finie").not("photographer_id", "is", null).order("created_at", { ascending: false }).limit(60),
       supabase.from("products").select("id, name, category, default_technique, unit, attributes_json").order("name").limit(300),
       supabase.from("audit_log").select("*, users(name)").order("at", { ascending: false }).limit(30),
     ]);
