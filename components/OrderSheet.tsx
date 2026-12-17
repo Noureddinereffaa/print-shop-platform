@@ -386,7 +386,7 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
   const visibleSeps = separators.filter((s) => !s.month || month === "all" || month === "active" || s.month === month);
 
   return (
-    <main className="mx-auto max-w-[1440px] px-2 py-3 sm:px-5">
+    <main className="w-full px-2 py-3 sm:px-4">
       <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={handlePhotoFile} />
 
       {toast && (
@@ -586,28 +586,28 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
         </div>
       ) : (
         <>
-          <div className="hidden overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm lg:block">
-            <table className="w-full border-collapse text-right text-xs">
+          <div className="hidden overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm lg:block">
+            <table className="w-full table-fixed border-collapse text-right text-[11px]">
               <thead>
-                <tr className="border-b border-slate-200 bg-slate-900 text-white">
-                  {origin === "serigraphie" && <th className="w-10 px-2 py-2.5 text-center">#</th>}
-                  <th className="px-2.5 py-2.5">Date</th>
-                  <th className="px-2.5 py-2.5">Page</th>
-                  <th className="px-2.5 py-2.5">Client</th>
-                  <th className="px-2.5 py-2.5">Infographe</th>
+                <tr className="border-b border-slate-200 bg-slate-900 text-[11px] text-white">
+                  {origin === "serigraphie" && <th className="w-[34px] px-1 py-2 text-center">#</th>}
+                  <th className="w-[82px] px-1.5 py-2">Date</th>
+                  <th className="w-[96px] px-1.5 py-2">Page</th>
+                  <th className="w-[132px] px-1.5 py-2">Client</th>
+                  <th className="w-[80px] px-1 py-2">Infographe</th>
                   {origin === "impression" ? (
-                    <th className="px-2.5 py-2.5">Déstiner à</th>
+                    <th className="w-[92px] px-1.5 py-2">Déstiner à</th>
                   ) : null}
-                  <th className="px-2.5 py-2.5">Article</th>
-                  <th className="px-2.5 py-2.5">Quantité</th>
+                  <th className="px-2 py-2">Article</th>
+                  <th className="w-[64px] px-1.5 py-2 text-center">Qté</th>
                   {origin === "impression" ? (
-                    <th className="px-2.5 py-2.5">Envoyer pour</th>
+                    <th className="w-[88px] px-1 py-2">Envoyer</th>
                   ) : (
-                    <th className="px-2.5 py-2.5">Sérigraphe</th>
+                    <th className="w-[84px] px-1 py-2">Sérigraphe</th>
                   )}
-                  <th className="px-2.5 py-2.5">Etat</th>
-                  <th className="px-2.5 py-2.5">Remarque</th>
-                  <th className="px-2.5 py-2.5">Video / Photo</th>
+                  <th className="w-[92px] px-1 py-2">Etat</th>
+                  <th className="w-[132px] px-1.5 py-2">Remarque</th>
+                  <th className="w-[112px] px-1.5 py-2">Photo</th>
                 </tr>
               </thead>
               <tbody>
@@ -637,7 +637,7 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
                         }
                       >
                         {origin === "serigraphie" && (
-                          <td className="px-1.5 py-2 text-center align-top">
+                          <td className="px-1 py-1.5 text-center align-top">
                             <div className="flex flex-col items-center">
                               <button onClick={() => moveQueue(r.id, -1)} className="text-[10px] leading-none text-slate-400 hover:text-rose-600" title="أعلى">▲</button>
                               <button onClick={() => moveQueue(r.id, 1)} className="text-[10px] leading-none text-slate-400 hover:text-rose-600" title="أسفل">▼</button>
@@ -647,13 +647,13 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
 
                         {/* Date (مدمج مرة واحدة للزبون) */}
                         {isFirst && (
-                          <td rowSpan={span} className="whitespace-nowrap border-l border-slate-200 bg-white px-2.5 py-2 align-top">
-                            <div className="font-mono text-[11px] font-semibold text-slate-700">{g.order?.date}</div>
-                            <div className="mt-0.5 flex flex-wrap gap-1">
+                          <td rowSpan={span} className="border-l border-slate-200 bg-white px-1.5 py-1.5 align-top">
+                            <div className="font-mono text-[10px] font-bold text-slate-700">{g.order?.date?.slice(2)}</div>
+                            <div className="mt-0.5 flex flex-wrap gap-0.5">
                               {g.carried && <span className="rounded bg-amber-100 px-1 py-0.5 text-[9px] font-bold text-amber-800">مُرحَّل</span>}
                               {g.order?.due_date && (
                                 <span className="rounded bg-slate-100 px-1 py-0.5 text-[9px] font-semibold text-slate-600">
-                                  تسليم {g.order.due_date.slice(5)}
+                                  {g.order.due_date.slice(5)}
                                 </span>
                               )}
                               <button
@@ -669,10 +669,11 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
 
                         {/* Page / Channel (مدمج مرة واحدة للزبون) */}
                         {isFirst && (
-                          <td rowSpan={span} className="whitespace-nowrap border-l border-slate-200 bg-white px-2.5 py-2 align-top">
+                          <td rowSpan={span} className="border-l border-slate-200 bg-white px-1.5 py-1.5 align-top">
                             <span
-                              className="inline-block rounded-full px-2.5 py-0.5 text-[11px] font-bold text-white"
+                              className="inline-block max-w-full truncate rounded-full px-2 py-0.5 text-[10px] font-bold text-white"
                               style={{ background: ch?.color ?? "#64748b" }}
+                              title={ch?.name ?? ""}
                             >
                               {ch?.name ?? "—"}
                             </span>
@@ -681,39 +682,38 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
 
                         {/* Client (مدمج مرة واحدة للزبون + زر إضافة صنف له) */}
                         {isFirst && (
-                          <td rowSpan={span} className="max-w-[180px] border-l border-slate-200 bg-white px-2.5 py-2 align-top">
-                            <div className="font-extrabold text-slate-900">{g.order?.customers?.name}</div>
+                          <td rowSpan={span} className="border-l border-slate-200 bg-white px-1.5 py-1.5 align-top">
+                            <div className="break-words text-[11px] font-extrabold leading-snug text-slate-900">{g.order?.customers?.name}</div>
                             <div className="mt-0.5 flex flex-wrap items-center gap-1">
-                              <span className="font-mono text-[10px] text-slate-400">{g.order?.order_no}</span>
                               {span > 1 && (
-                                <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-700">
+                                <span className="rounded bg-slate-100 px-1 py-0.5 text-[9px] font-bold text-slate-700">
                                   {span} أصناف
                                 </span>
                               )}
+                              <button
+                                onClick={() => {
+                                  setAppendTarget({
+                                    orderId: g.orderId,
+                                    customerName: g.order?.customers?.name ?? "",
+                                    channelName: ch?.name ?? "",
+                                    date: g.order?.date ?? "",
+                                  });
+                                  setDrawerOpen(true);
+                                }}
+                                className="rounded border border-dashed border-slate-300 px-1.5 py-0.5 text-[9px] font-bold text-slate-600 hover:border-rose-400 hover:text-rose-600"
+                              >
+                                + صنف
+                              </button>
                             </div>
-                            <button
-                              onClick={() => {
-                                setAppendTarget({
-                                  orderId: g.orderId,
-                                  customerName: g.order?.customers?.name ?? "",
-                                  channelName: ch?.name ?? "",
-                                  date: g.order?.date ?? "",
-                                });
-                                setDrawerOpen(true);
-                              }}
-                              className="mt-1.5 rounded-lg border border-dashed border-slate-300 px-2 py-0.5 text-[10px] font-bold text-slate-600 hover:border-rose-400 hover:text-rose-600"
-                            >
-                              + صنف للزبون
-                            </button>
                           </td>
                         )}
 
                         {/* Infographe */}
-                        <td className="px-2 py-2 align-top">
+                        <td className="px-1 py-1.5 align-top">
                           <select
                             value={r.infographe_id ?? ""}
                             onChange={(e) => patchLine(r.id, { infographe_id: e.target.value || null })}
-                            className="rounded-lg border border-slate-200 bg-white px-1.5 py-1 text-[11px] font-semibold text-slate-700"
+                            className="w-full rounded-lg border border-slate-200 bg-white px-1 py-1 text-[10px] font-semibold text-slate-700"
                           >
                             <option value="">—</option>
                             {infographes.map((u) => (
@@ -724,22 +724,22 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
 
                         {/* Déstiner à (Impression only) */}
                         {origin === "impression" && (
-                          <td className="whitespace-nowrap px-2 py-2 align-top">
-                            <span className={"inline-block rounded-lg px-2 py-0.5 text-[11px] font-bold " + (r.technique === "Sérigraphie" ? "bg-pink-100 text-pink-800" : "bg-slate-100 text-slate-700")}>
+                          <td className="px-1 py-1.5 align-top">
+                            <span className={"inline-block max-w-full truncate rounded-md px-1.5 py-0.5 text-[10px] font-bold " + (r.technique === "Sérigraphie" ? "bg-pink-100 text-pink-800" : "bg-slate-100 text-slate-700")} title={r.technique}>
                               {r.technique}
                             </span>
                           </td>
                         )}
 
                         {/* Article */}
-                        <td className="min-w-[210px] max-w-[300px] px-2.5 py-2 align-top">
-                          <div className={"font-semibold text-slate-900 " + (r.etat === "annule" ? "line-through" : "")}>
+                        <td className="px-2 py-1.5 align-top">
+                          <div className={"break-words text-[11px] font-semibold leading-snug text-slate-900 " + (r.etat === "annule" ? "line-through" : "")}>
                             {r.article_text}
                           </div>
                           {origin === "serigraphie" && matchedBag && r.etat !== "finie" && r.etat !== "annule" && (
                             <div
                               className={
-                                "mt-1 inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-bold " +
+                                "mt-1 inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[9px] font-bold " +
                                 (matchedBag.on_hand >= Number(r.quantite)
                                   ? "bg-emerald-50 text-emerald-700"
                                   : "bg-red-100 text-red-700")
@@ -752,15 +752,15 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
                         </td>
 
                         {/* Quantité */}
-                        <td className="whitespace-nowrap px-2.5 py-2 align-top">
-                          <span className="rounded-lg bg-slate-900 px-2 py-0.5 font-mono text-[11px] font-bold text-white">
-                            {r.qty_detail ?? fmtNum(r.quantite)}
+                        <td className="px-1 py-1.5 text-center align-top">
+                          <span className="inline-block max-w-full truncate rounded-md bg-slate-900 px-1.5 py-0.5 font-mono text-[10px] font-bold text-white" title={String(r.qty_detail ?? r.quantite)}>
+                            {r.qty_detail === "غير محدد" ? "—" : (r.qty_detail ?? fmtNum(r.quantite))}
                           </span>
                         </td>
 
                         {/* Envoyer pour / Sérigraphe */}
                         {origin === "impression" ? (
-                          <td className="px-2 py-2 align-top">
+                          <td className="px-1 py-1.5 align-top">
                             <select
                               value={envDest}
                               onChange={async (e) => {
@@ -775,18 +775,18 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
                                   });
                                 }
                               }}
-                              className="rounded-lg border border-slate-200 bg-white px-1.5 py-1 text-[11px]"
+                              className="w-full rounded-lg border border-slate-200 bg-white px-1 py-1 text-[10px]"
                             >
                               <option value="">داخلي</option>
                               {ENVOYER_POUR_DEFAULT.map((o) => <option key={o} value={o}>{o}</option>)}
                             </select>
                           </td>
                         ) : (
-                          <td className="px-2 py-2 align-top">
+                          <td className="px-1 py-1.5 align-top">
                             <select
                               value={r.serigraphe_id ?? ""}
                               onChange={(e) => patchLine(r.id, { serigraphe_id: e.target.value || null })}
-                              className="rounded-lg border border-slate-200 bg-white px-1.5 py-1 text-[11px] font-bold text-slate-800"
+                              className="w-full rounded-lg border border-slate-200 bg-white px-1 py-1 text-[10px] font-bold text-slate-800"
                             >
                               <option value="">—</option>
                               {serigraphes.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
@@ -795,11 +795,11 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
                         )}
 
                         {/* Etat */}
-                        <td className="px-2 py-2 align-top">
+                        <td className="px-1 py-1.5 align-top">
                           <select
                             value={r.etat}
                             onChange={(e) => updateLineEtat(r, e.target.value as Etat)}
-                            className={"rounded-full border px-2 py-1 text-[11px] font-bold outline-none " + ETAT_STYLE[r.etat as Etat]}
+                            className={"w-full rounded-full border px-1.5 py-0.5 text-[10px] font-bold outline-none " + ETAT_STYLE[r.etat as Etat]}
                           >
                             <option value="en_attente">En attente</option>
                             <option value="en_cours">En cours</option>
@@ -809,11 +809,11 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
                         </td>
 
                         {/* Remarque + Montage */}
-                        <td className="max-w-[190px] px-2 py-2 align-top">
+                        <td className="px-1.5 py-1.5 align-top">
                           <div className="flex items-center gap-1">
                             <button
                               onClick={() => patchLine(r.id, { montage_state: r.montage_state === "montage" ? null : "montage" })}
-                              className={"shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold " + (r.montage_state === "montage" ? "bg-red-600 text-white" : "bg-slate-100 text-slate-400 hover:text-red-600")}
+                              className={"shrink-0 rounded px-1 py-0.5 text-[9px] font-bold " + (r.montage_state === "montage" ? "bg-red-600 text-white" : "bg-slate-100 text-slate-400 hover:text-red-600")}
                               title="تبديل حالة منطاج"
                             >
                               منطاج
@@ -833,13 +833,13 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
                                     setEditRemId(null);
                                   }
                                 }}
-                                className="w-full rounded border border-rose-400 px-1.5 py-0.5 text-[11px]"
+                                className="w-full rounded border border-rose-400 px-1 py-0.5 text-[10px]"
                               />
                             ) : (
                               <button
                                 onClick={() => { setEditRemId(r.id); setEditRemVal(r.remarque ?? ""); }}
-                                className="truncate text-right text-[11px] text-slate-600 hover:text-rose-600"
-                                title="اضغط للتعديل"
+                                className="min-w-0 truncate text-right text-[10px] text-slate-600 hover:text-rose-600"
+                                title={r.remarque || "اضغط للتعديل"}
                               >
                                 {r.remarque || <span className="text-slate-300">+ ملاحظة</span>}
                               </button>
@@ -848,12 +848,12 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
                         </td>
 
                         {/* Video / Photo */}
-                        <td className="whitespace-nowrap px-2 py-2 align-top">
-                          <div className="flex items-center gap-1">
+                        <td className="px-1 py-1.5 align-top">
+                          <div className="flex items-center gap-0.5">
                             <select
                               value={r.photographer_id ?? ""}
                               onChange={(e) => patchLine(r.id, { photographer_id: e.target.value || null })}
-                              className="rounded-lg border border-slate-200 bg-white px-1 py-1 text-[11px]"
+                              className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-1 py-1 text-[10px]"
                             >
                               <option value="">—</option>
                               {photographers.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
@@ -861,15 +861,15 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
                             {photos.length > 0 && (
                               <button
                                 onClick={() => setPhotoModal(r)}
-                                className="rounded-lg bg-indigo-50 px-1.5 py-1 text-[11px] font-bold text-indigo-700 hover:bg-indigo-100"
+                                className="shrink-0 rounded bg-indigo-50 px-1 py-0.5 text-[10px] font-bold text-indigo-700 hover:bg-indigo-100"
                                 title="معاينة الصور"
                               >
-                                📷 {photos.length}
+                                📷{photos.length}
                               </button>
                             )}
                             <button
                               onClick={() => triggerPhotoUpload(r.id)}
-                              className="rounded-lg border border-slate-200 bg-white px-1.5 py-1 text-[11px] text-slate-600 hover:border-rose-400 hover:text-rose-600"
+                              className="shrink-0 rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] font-bold text-slate-600 hover:border-rose-400 hover:text-rose-600"
                               title="رفع صورة"
                             >
                               +

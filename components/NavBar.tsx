@@ -98,7 +98,7 @@ export default function NavBar() {
         </div>
       )}
       <header className="sticky top-0 z-40 border-b border-slate-200 bg-white/95 backdrop-blur">
-        <div className="mx-auto flex max-w-[1440px] items-center gap-2 px-3 py-2 sm:px-5">
+        <div className="mx-auto flex w-full items-center gap-2 px-3 py-2 sm:px-4">
           <Link href="/impression" className="hidden items-center gap-2 pl-2 sm:flex">
             <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-rose-600 text-sm font-black text-white">م</span>
             <div className="leading-tight">
