@@ -118,10 +118,10 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
     setStockItems(st);
   }, []);
 
-  const loadRows = useCallback(async () => {
-    setLoading(true);
+  const loadRows = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     const selectStr =
-      "id, order_id, article_text, quantite, qty_detail, technique, attributes, etat, design_state, infographe_id, serigraphe_id, photographer_id, remarque, montage_state, parent_line_id, origin, sort_order, created_at, orders!inner(id, order_no, date, due_date, priority, etat, notes, archived, channel_id, customer_id, commercial_id, customers(name), channels(id, name, color)), assets(id, kind, file_url), external_jobs(id, destination, sent_date, return_date)";
+      "id, order_id, article_text, quantite, qty_detail, technique, attributes, etat, design_state, infographe_id, serigraphe_id, photographer_id, remarque, montage_state, parent_line_id, origin, sort_order, created_at, orders!inner(id, order_no, date, due_date, priority, etat, notes, archived, channel_id, customer_id, commercial_id, created_at, customers(name), channels(id, name, color)), assets(id, kind, file_url), external_jobs(id, destination, sent_date, return_date)";
 
     let combined: any[] = [];
     let carried = 0;
@@ -134,7 +134,7 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
         .eq("orders.archived", false)
         .in("etat", ["en_attente", "en_cours"])
         .order("sort_order", { ascending: true })
-        .order("created_at", { ascending: false })
+        .order("id", { ascending: true })
         .limit(600);
       combined = data ?? [];
     } else if (month === "all") {
@@ -144,6 +144,7 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
         .eq("origin", origin)
         .eq("orders.archived", false)
         .order("created_at", { ascending: false })
+        .order("id", { ascending: true })
         .limit(800);
       combined = data ?? [];
     } else {
@@ -157,7 +158,7 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
           .gte("orders.date", start)
           .lte("orders.date", end)
           .order("sort_order", { ascending: true })
-          .order("created_at", { ascending: false })
+          .order("id", { ascending: true })
           .limit(800),
         supabase
           .from("order_lines")
@@ -166,7 +167,7 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
           .eq("orders.archived", false)
           .lt("orders.date", start)
           .in("etat", ["en_attente", "en_cours"])
-          .order("created_at", { ascending: false })
+          .order("id", { ascending: true })
           .limit(300),
       ]);
       const earlierMarked = (openEarlier ?? []).map((r: any) => ({ ...r, _carried: true }));
@@ -183,7 +184,26 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
       const da = a.orders?.date ?? "";
       const db = b.orders?.date ?? "";
       if (da !== db) return db.localeCompare(da);
-      return (b.created_at ?? "").localeCompare(a.created_at ?? "");
+
+      const oca = a.orders?.created_at ?? "";
+      const ocb = b.orders?.created_at ?? "";
+      if (oca !== ocb) return ocb.localeCompare(oca);
+
+      const ona = a.orders?.order_no ?? "";
+      const onb = b.orders?.order_no ?? "";
+      if (ona !== onb) return ona.localeCompare(onb);
+
+      if (a.order_id !== b.order_id) return String(a.order_id).localeCompare(String(b.order_id));
+
+      const sa = Number(a.sort_order ?? 0);
+      const sb = Number(b.sort_order ?? 0);
+      if (sa !== sb) return sa - sb;
+
+      const lca = a.created_at ?? "";
+      const lcb = b.created_at ?? "";
+      if (lca !== lcb) return lca.localeCompare(lcb);
+
+      return String(a.id).localeCompare(String(b.id));
     });
 
     setCarriedCount(carried);
@@ -197,7 +217,7 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
         .order("sort_order", { ascending: true });
       setSeparators(seps ?? []);
     }
-    setLoading(false);
+    if (!silent) setLoading(false);
   }, [month, origin]);
 
   useEffect(() => {
@@ -205,7 +225,7 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
   }, [loadMeta]);
 
   useEffect(() => {
-    loadRows();
+    loadRows(false);
   }, [loadRows]);
 
   useEffect(() => {
@@ -215,14 +235,20 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
   }, []);
 
   useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const scheduleReload = () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => loadRows(true), 250);
+    };
     const ch = supabase
       .channel(`sheet-${origin}`)
-      .on("postgres_changes", { event: "*", schema: "public", table: "order_lines" }, () => loadRows())
-      .on("postgres_changes", { event: "*", schema: "public", table: "orders" }, () => loadRows())
-      .on("postgres_changes", { event: "*", schema: "public", table: "assets" }, () => loadRows())
-      .on("postgres_changes", { event: "*", schema: "public", table: "workshop_separators" }, () => loadRows())
+      .on("postgres_changes", { event: "*", schema: "public", table: "order_lines" }, scheduleReload)
+      .on("postgres_changes", { event: "*", schema: "public", table: "orders" }, scheduleReload)
+      .on("postgres_changes", { event: "*", schema: "public", table: "assets" }, scheduleReload)
+      .on("postgres_changes", { event: "*", schema: "public", table: "workshop_separators" }, scheduleReload)
       .subscribe();
     return () => {
+      if (timer) clearTimeout(timer);
       supabase.removeChannel(ch);
     };
   }, [origin, loadRows]);
@@ -458,7 +484,7 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
       supabase.from("order_lines").update({ sort_order: orderB }).eq("id", a.id),
       supabase.from("order_lines").update({ sort_order: orderA }).eq("id", b.id),
     ]);
-    loadRows();
+    loadRows(true);
   };
 
   const addSeparator = async () => {
@@ -471,7 +497,7 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
     });
     setNewSepText("");
     setShowSepInput(false);
-    loadRows();
+    loadRows(true);
   };
 
   const triggerPhotoUpload = (lineId: string) => {
@@ -498,7 +524,7 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
     });
     e.target.value = "";
     notifyToast("تم رفع الصورة بنجاح ✓");
-    loadRows();
+    loadRows(true);
   };
 
   const exportCsv = () => {
@@ -715,7 +741,7 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
               <span>▼ {s.label} ▼</span>
               {me?.role === "manager" && (
                 <button
-                  onClick={async () => { await supabase.from("workshop_separators").delete().eq("id", s.id); loadRows(); }}
+                  onClick={async () => { await supabase.from("workshop_separators").delete().eq("id", s.id); loadRows(true); }}
                   className="text-amber-500 hover:text-rose-600"
                 >
                   ✕
@@ -1305,7 +1331,7 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
         appendToOrder={appendTarget}
         onClose={() => { setDrawerOpen(false); setAppendTarget(null); }}
         onSaved={() => {
-          loadRows();
+          loadRows(true);
           loadMeta();
           notifyToast("تم حفظ الطلب بنجاح ✓");
         }}

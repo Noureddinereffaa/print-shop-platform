@@ -89,8 +89,8 @@ export default function DashboardPage() {
     setTimeout(() => setToast(""), 3200);
   };
 
-  const loadAll = useCallback(async () => {
-    setLoading(true);
+  const loadAll = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     const [u, us, ch, st, mv, ej, pq, pr, al] = await Promise.all([
       getMe(),
       supabase.from("users").select("*").order("name"),
@@ -125,11 +125,11 @@ export default function DashboardPage() {
     }
     const { data: ls } = await q;
     setLines(ls ?? []);
-    setLoading(false);
+    if (!silent) setLoading(false);
   }, [month]);
 
   useEffect(() => {
-    loadAll();
+    loadAll(false);
   }, [loadAll]);
 
   useEffect(() => {
@@ -139,12 +139,18 @@ export default function DashboardPage() {
   }, []);
 
   useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const schedule = () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => loadAll(true), 250);
+    };
     const ch = supabase
       .channel("dash-live")
-      .on("postgres_changes", { event: "*", schema: "public", table: "stock_moves" }, () => loadAll())
-      .on("postgres_changes", { event: "*", schema: "public", table: "order_lines" }, () => loadAll())
+      .on("postgres_changes", { event: "*", schema: "public", table: "stock_moves" }, schedule)
+      .on("postgres_changes", { event: "*", schema: "public", table: "order_lines" }, schedule)
       .subscribe();
     return () => {
+      if (timer) clearTimeout(timer);
       supabase.removeChannel(ch);
     };
   }, [loadAll]);
