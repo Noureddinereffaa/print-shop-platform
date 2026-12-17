@@ -132,7 +132,7 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
         .select(selectStr)
         .eq("origin", origin)
         .eq("orders.archived", false)
-        .in("etat", ["en_attente", "en_cours"])
+        .in("orders.etat", ["en_attente", "en_cours"])
         .order("sort_order", { ascending: true })
         .order("id", { ascending: true })
         .limit(600);
@@ -166,7 +166,7 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
           .eq("origin", origin)
           .eq("orders.archived", false)
           .lt("orders.date", start)
-          .in("etat", ["en_attente", "en_cours"])
+          .in("orders.etat", ["en_attente", "en_cours"])
           .order("id", { ascending: true })
           .limit(300),
       ]);
@@ -334,16 +334,65 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
     return {
       clients: groupedOrders.length,
       total: filtered.length,
-      attente: groupedOrders.filter((g) => g.etatSummary.etat === "en_attente").length,
-      cours: groupedOrders.filter((g) => g.etatSummary.etat === "en_cours").length,
-      finie: groupedOrders.filter((g) => g.etatSummary.etat === "finie").length,
-      annule: groupedOrders.filter((g) => g.etatSummary.etat === "annule").length,
+      attente: filtered.filter((r) => r.etat === "en_attente").length,
+      cours: filtered.filter((r) => r.etat === "en_cours").length,
+      finie: filtered.filter((r) => r.etat === "finie").length,
+      annule: filtered.filter((r) => r.etat === "annule").length,
     };
-  }, [groupedOrders, filtered.length]);
+  }, [groupedOrders.length, filtered]);
 
-  // تحديث الحالة لكامل الزبون (كل أصناف الطلب دفعة واحدة + مزامنة المخزون و Sérigraphie)
-  const updateOrderEtat = async (group: (typeof groupedOrders)[number], newEtat: Etat) => {
+  // تحديث حالة منتج واحد فقط مع بقائه ظاهراً ضمن طلبات الزبون حتى إتمام الطلب كاملاً
+  const updateLineEtat = async (line: any, newEtat: Etat) => {
+    if (line.etat === newEtat) return;
+    if (origin === "serigraphie" || line.technique === "Sérigraphie") {
+      const matchedBag =
+        stockItems.find((s) => s.id === line.attributes?.stock_item_id) ??
+        matchStockBag(stockItems, line.article_text, line.attributes?.sac);
+      if (matchedBag) {
+        const res = await syncStockForLine({
+          line,
+          newEtat,
+          stockItem: matchedBag,
+          userId: me?.id ?? null,
+          isManager: me?.role === "manager",
+        });
+        if (!res.ok) {
+          notifyToast(res.warning ?? "رصيد المخزون غير كافٍ", "err");
+          return;
+        }
+        if (res.warning) notifyToast(res.warning, "err");
+        loadMeta();
+      }
+    }
+    const { error } = await supabase.from("order_lines").update({ etat: newEtat }).eq("id", line.id);
+    if (error) {
+      notifyToast(error.message, "err");
+      return;
+    }
+    // نبقي حالة الطلب الإجمالية مفتوحة (en_cours) أثناء العمل حتى يضغط المستخدم "إتمام الطلب"
+    const nextOrderEtat = line.orders?.etat === "en_attente" && (newEtat === "en_cours" || newEtat === "finie") ? "en_cours" : line.orders?.etat;
+    if (nextOrderEtat && nextOrderEtat !== line.orders?.etat) {
+      await supabase.from("orders").update({ etat: nextOrderEtat }).eq("id", line.order_id);
+    }
+    if (newEtat === "en_cours") {
+      await supabase.from("tasks").update({ status: "started", started_at: new Date().toISOString() }).eq("order_line_id", line.id).eq("status", "open");
+    } else if (newEtat === "finie") {
+      await supabase.from("tasks").update({ status: "done", finished_at: new Date().toISOString() }).eq("order_line_id", line.id).neq("status", "done");
+    }
+    setRows((prev) =>
+      prev.map((x) => {
+        if (x.id === line.id) return { ...x, etat: newEtat, orders: { ...x.orders, etat: nextOrderEtat ?? x.orders?.etat } };
+        if (x.order_id === line.order_id && nextOrderEtat) return { ...x, orders: { ...x.orders, etat: nextOrderEtat } };
+        return x;
+      })
+    );
+    notifyToast(`تم تحديث "${line.article_text}" → ${ETAT_LABEL[newEtat]}`);
+  };
+
+  // إتمام طلب الزبون كاملاً (إغلاق الطلب بعد انتهاء كافة أصنافه)
+  const completeWholeOrder = async (group: (typeof groupedOrders)[number]) => {
     for (const line of group.lines) {
+      if (line.etat === "annule" || line.etat === "finie") continue;
       if (origin === "serigraphie" || line.technique === "Sérigraphie") {
         const matchedBag =
           stockItems.find((s) => s.id === line.attributes?.stock_item_id) ??
@@ -351,7 +400,7 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
         if (matchedBag) {
           const res = await syncStockForLine({
             line,
-            newEtat,
+            newEtat: "finie",
             stockItem: matchedBag,
             userId: me?.id ?? null,
             isManager: me?.role === "manager",
@@ -364,24 +413,37 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
         }
       }
     }
-    const lineIds = group.lines.map((l) => l.id);
-    const [{ error: le }, { error: oe }] = await Promise.all([
-      supabase.from("order_lines").update({ etat: newEtat }).in("id", lineIds),
-      supabase.from("orders").update({ etat: newEtat }).eq("id", group.orderId),
-    ]);
-    if (le || oe) {
-      notifyToast((le ?? oe)!.message, "err");
+    const toFinishIds = group.lines.filter((l) => l.etat !== "annule" && l.etat !== "finie").map((l) => l.id);
+    if (toFinishIds.length > 0) {
+      await supabase.from("order_lines").update({ etat: "finie" }).in("id", toFinishIds);
+      await supabase.from("tasks").update({ status: "done", finished_at: new Date().toISOString() }).in("order_line_id", toFinishIds).neq("status", "done");
+    }
+    const { error } = await supabase.from("orders").update({ etat: "finie" }).eq("id", group.orderId);
+    if (error) {
+      notifyToast(error.message, "err");
       return;
     }
-    // تحديث سجل المهام المرتبط تلقائياً
-    if (newEtat === "en_cours") {
-      await supabase.from("tasks").update({ status: "started", started_at: new Date().toISOString() }).in("order_line_id", lineIds).eq("status", "open");
-    } else if (newEtat === "finie") {
-      await supabase.from("tasks").update({ status: "done", finished_at: new Date().toISOString() }).in("order_line_id", lineIds).neq("status", "done");
-    }
-    setRows((prev) => prev.map((x) => (x.order_id === group.orderId ? { ...x, etat: newEtat } : x)));
     loadMeta();
-    notifyToast(`تم تحديث طلب ${group.order?.customers?.name} → ${ETAT_LABEL[newEtat]}`);
+    if (month === "active" || group.carried) {
+      setRows((prev) => prev.filter((x) => x.order_id !== group.orderId));
+    } else {
+      setRows((prev) =>
+        prev.map((x) =>
+          x.order_id === group.orderId
+            ? { ...x, etat: x.etat === "annule" ? "annule" : "finie", orders: { ...x.orders, etat: "finie" } }
+            : x
+        )
+      );
+    }
+    notifyToast(`تم إتمام طلب "${group.order?.customers?.name}" كاملاً ✓`);
+  };
+
+  const reopenOrder = async (group: (typeof groupedOrders)[number]) => {
+    const { error } = await supabase.from("orders").update({ etat: "en_cours" }).eq("id", group.orderId);
+    if (!error) {
+      setRows((prev) => prev.map((x) => (x.order_id === group.orderId ? { ...x, orders: { ...x.orders, etat: "en_cours" } } : x)));
+      notifyToast(`تمت إعادة فتح طلب "${group.order?.customers?.name}"`);
+    }
   };
 
   // تحديث المصمم (Infographe) لكامل الزبون مرة واحدة + إنشاء/تحديث المهمة
@@ -792,7 +854,9 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
                   const span = g.lines.length;
                   const zebra = groupIdx % 2 === 1 ? "bg-slate-50/40" : "bg-white";
                   const groupEtat = g.etatSummary.etat;
-                  const mixedCount = g.etatSummary.doneCount > 0 && g.etatSummary.doneCount < g.etatSummary.totalCount;
+                  const orderClosed = g.order?.etat === "finie" || g.order?.etat === "annule";
+                  const activeLines = g.lines.filter((l) => l.etat !== "annule");
+                  const allLinesFinie = activeLines.length > 0 && activeLines.every((l) => l.etat === "finie");
 
                   return g.lines.map((r, lineIdx) => {
                     const isFirst = lineIdx === 0;
@@ -857,16 +921,14 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
                           </td>
                         )}
 
-                        {/* Client (مرة واحدة للزبون) */}
+                        {/* Client (مرة واحدة للزبون + إتمام الطلب كاملاً) */}
                         {isFirst && (
                           <td rowSpan={span} className={`border-l border-slate-200 px-1.5 py-1.5 align-top ${zebra}`}>
                             <div className="break-words text-[11px] font-extrabold leading-snug text-slate-900">{g.order?.customers?.name}</div>
                             <div className="mt-1 flex flex-wrap items-center gap-1">
-                              {span > 1 && (
-                                <span className="rounded bg-slate-200/80 px-1.5 py-0.5 text-[9px] font-bold text-slate-700">
-                                  {span} أصناف
-                                </span>
-                              )}
+                              <span className="rounded bg-slate-200/80 px-1.5 py-0.5 text-[9px] font-bold text-slate-700">
+                                {g.etatSummary.doneCount}/{g.etatSummary.totalCount} منتهي
+                              </span>
                               <button
                                 onClick={() => {
                                   setAppendTarget({
@@ -893,6 +955,29 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
                                 >
                                   ✕
                                 </button>
+                              )}
+                            </div>
+                            <div className="mt-1">
+                              {!orderClosed ? (
+                                <button
+                                  onClick={() => completeWholeOrder(g)}
+                                  className={
+                                    "w-full rounded-lg px-1.5 py-1 text-[9px] font-extrabold transition " +
+                                    (allLinesFinie
+                                      ? "bg-emerald-600 text-white shadow-sm hover:bg-emerald-700"
+                                      : "border border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100")
+                                  }
+                                  title="إنهاء طلب الزبون كاملاً وإغلاقه"
+                                >
+                                  {allLinesFinie ? "✓ إتمام الطلب كاملاً" : "✓ إتمام الكل"}
+                                </button>
+                              ) : (
+                                <div className="flex items-center justify-between gap-1 rounded-lg bg-emerald-50 px-1.5 py-0.5 text-[9px] font-bold text-emerald-700">
+                                  <span>مكتمل ✓</span>
+                                  <button onClick={() => reopenOrder(g)} className="text-slate-400 hover:text-rose-600" title="إعادة فتح">
+                                    ↺
+                                  </button>
+                                </div>
                               )}
                             </div>
                           </td>
@@ -1074,26 +1159,19 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
                           </td>
                         )}
 
-                        {/* Etat (مرة واحدة للزبون) */}
-                        {isFirst && (
-                          <td rowSpan={span} className={`border-l border-slate-200 px-1 py-1.5 align-top ${zebra}`}>
-                            <select
-                              value={groupEtat}
-                              onChange={(e) => updateOrderEtat(g, e.target.value as Etat)}
-                              className={"w-full rounded-full border px-1.5 py-0.5 text-[10px] font-bold outline-none " + ETAT_STYLE[groupEtat]}
-                            >
-                              <option value="en_attente">En attente</option>
-                              <option value="en_cours">En cours</option>
-                              <option value="finie">Finie</option>
-                              <option value="annule">Annulé</option>
-                            </select>
-                            {mixedCount && (
-                              <div className="mt-1 text-center text-[9px] font-bold text-slate-500">
-                                {g.etatSummary.doneCount}/{g.etatSummary.totalCount} منتهي
-                              </div>
-                            )}
-                          </td>
-                        )}
+                        {/* Etat (لكل منتج على حدة) */}
+                        <td className="px-1 py-1.5 align-top">
+                          <select
+                            value={r.etat}
+                            onChange={(e) => updateLineEtat(r, e.target.value as Etat)}
+                            className={"w-full rounded-full border px-1.5 py-0.5 text-[10px] font-bold outline-none " + ETAT_STYLE[r.etat as Etat]}
+                          >
+                            <option value="en_attente">En attente</option>
+                            <option value="en_cours">En cours</option>
+                            <option value="finie">Finie</option>
+                            <option value="annule">Annulé</option>
+                          </select>
+                        </td>
 
                         {/* Remarque + Montage (مرة واحدة للزبون) */}
                         {isFirst && (
@@ -1179,6 +1257,9 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
               const ch = g.order?.channels;
               const isUrgent = g.order?.priority === "urgent";
               const groupEtat = g.etatSummary.etat;
+              const orderClosed = g.order?.etat === "finie" || g.order?.etat === "annule";
+              const activeLines = g.lines.filter((l) => l.etat !== "annule");
+              const allLinesFinie = activeLines.length > 0 && activeLines.every((l) => l.etat === "finie");
               return (
                 <div key={g.orderId} className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
                   <div className="space-y-1.5 border-b border-slate-100 bg-slate-50/80 px-3 py-2">
@@ -1188,14 +1269,14 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
                           {ch?.name}
                         </span>
                         <span className="text-xs font-extrabold text-slate-900">{g.order?.customers?.name}</span>
-                        {g.lines.length > 1 && <span className="rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-bold text-slate-700">{g.lines.length} أصناف</span>}
+                        <span className="rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-bold text-slate-700">{g.etatSummary.doneCount}/{g.etatSummary.totalCount} منتهي</span>
                         {isUrgent && <span className="rounded bg-red-600 px-1.5 py-0.5 text-[9px] font-bold text-white">Urgent</span>}
                         {g.carried && <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[9px] font-bold text-amber-800">مُرحَّل</span>}
                       </div>
                       <span className="font-mono text-[10px] text-slate-400">{g.order?.date}</span>
                     </div>
 
-                    {/* Infographe + Etat + Remarque مرة واحدة للزبون على الهاتف */}
+                    {/* Infographe + منطاج + إتمام الطلب مرة واحدة للزبون على الهاتف */}
                     <div className="flex flex-wrap items-center gap-1.5">
                       <select
                         value={g.infographeId}
@@ -1205,22 +1286,25 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
                         <option value="">Infographe: —</option>
                         {infographes.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
                       </select>
-                      <select
-                        value={groupEtat}
-                        onChange={(e) => updateOrderEtat(g, e.target.value as Etat)}
-                        className={"rounded-full border px-2.5 py-1 text-[11px] font-bold " + ETAT_STYLE[groupEtat]}
-                      >
-                        <option value="en_attente">En attente</option>
-                        <option value="en_cours">En cours</option>
-                        <option value="finie">Finie</option>
-                        <option value="annule">Annulé</option>
-                      </select>
                       <button
                         onClick={() => toggleOrderMontage(g)}
                         className={"rounded-lg px-2 py-1 text-[10px] font-bold " + (g.hasMontage ? "bg-red-600 text-white" : "border border-slate-200 bg-white text-slate-500")}
                       >
                         منطاج
                       </button>
+                      {!orderClosed ? (
+                        <button
+                          onClick={() => completeWholeOrder(g)}
+                          className={
+                            "rounded-lg px-2.5 py-1 text-[10px] font-extrabold " +
+                            (allLinesFinie ? "bg-emerald-600 text-white" : "border border-emerald-300 bg-emerald-50 text-emerald-800")
+                          }
+                        >
+                          {allLinesFinie ? "✓ إتمام الطلب كاملاً" : "✓ إتمام الكل"}
+                        </button>
+                      ) : (
+                        <span className="rounded-lg bg-emerald-100 px-2 py-1 text-[10px] font-bold text-emerald-800">مكتمل ✓</span>
+                      )}
                       <button
                         onClick={() => {
                           setAppendTarget({
@@ -1253,6 +1337,16 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
                             <span className="shrink-0 rounded-lg bg-slate-900 px-2 py-0.5 text-[11px] font-bold text-white">× {r.qty_detail === "غير محدد" ? "—" : (r.qty_detail ?? fmtNum(r.quantite))}</span>
                           </div>
                           <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                            <select
+                              value={r.etat}
+                              onChange={(e) => updateLineEtat(r, e.target.value as Etat)}
+                              className={"rounded-full border px-2.5 py-0.5 text-[11px] font-bold " + ETAT_STYLE[r.etat as Etat]}
+                            >
+                              <option value="en_attente">En attente</option>
+                              <option value="en_cours">En cours</option>
+                              <option value="finie">Finie</option>
+                              <option value="annule">Annulé</option>
+                            </select>
                             {origin === "serigraphie" && (
                               <>
                                 <button onClick={() => moveQueue(r.id, -1)} className="rounded border border-slate-200 bg-white px-2 py-0.5 text-xs">▲</button>
