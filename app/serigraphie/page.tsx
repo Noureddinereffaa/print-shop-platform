@@ -1,5 +1,5 @@
-import OrderBoard from "@/components/OrderBoard";
+import OrderSheet from "@/components/OrderSheet";
 
 export default function SerigraphiePage() {
-  return <OrderBoard origin="serigraphie" />;
+  return <OrderSheet origin="serigraphie" />;
 }

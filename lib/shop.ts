@@ -1,0 +1,302 @@
+// lib/shop.ts — الثوابت، منطق تحليل مواصفات الأكياس، والربط الآلي مع المخزون
+import { supabase } from "@/lib/supabase";
+
+export type Etat = "en_attente" | "en_cours" | "finie" | "annule";
+
+export const ETAT_LABEL: Record<Etat, string> = {
+  en_attente: "En attente",
+  en_cours: "En cours",
+  finie: "Finie",
+  annule: "Annulé",
+};
+
+export const ETAT_STYLE: Record<Etat, string> = {
+  en_attente: "bg-slate-100 text-slate-700 border-slate-300",
+  en_cours: "bg-amber-100 text-amber-800 border-amber-300",
+  finie: "bg-emerald-100 text-emerald-800 border-emerald-300",
+  annule: "bg-rose-100 text-rose-500 border-rose-200 line-through",
+};
+
+export const ETAT_ROW_BG: Record<Etat, string> = {
+  en_attente: "bg-white",
+  en_cours: "bg-amber-50/40",
+  finie: "bg-cyan-50/50",
+  annule: "bg-rose-50/30 opacity-60",
+};
+
+export const TECHNIQUES = [
+  "Impression",
+  "Sérigraphie",
+  "Résine/Roll Up/Desk",
+  "UV",
+  "Offset",
+  "UV DTF",
+  "DTF",
+  "Etiquette Xerox",
+  "Etiquette Grand Format",
+  "Etiquette Flexo",
+  "Flag / Drapeau",
+] as const;
+
+export const ENVOYER_POUR_DEFAULT = [
+  "UV",
+  "Offset",
+  "Imprimerie Istanbul",
+  "Découpe",
+  "Pelliculage",
+  "Broderie",
+  "Autre",
+];
+
+export const REMARQUE_PRESETS = [
+  "منطاج",
+  "BAT validé",
+  "Urgent",
+  "بعد العيد",
+  "pour demain",
+  "مكانش سلعة",
+];
+
+export const SAC_FAMILIES = ["Plastique", "Rigide", "TNT", "Kraft", "Expédition", "ZIP", "Pochette"];
+export const SAC_DIMS = ["11*17", "14*16", "17*24", "18*22", "19*23", "20*25", "20*30", "22*30", "24*28", "25*35", "25*37", "28*32", "28*33", "30*40", "32*45", "35*45", "35*50", "37*25", "40*50", "43*45", "45*33", "45*60", "50*60", "58*44"];
+export const SAC_COLORS = ["blanc", "noir", "marron", "vert", "rose", "bleu", "beige"];
+
+export const MONTH_NAMES: Record<string, string> = {
+  "01": "Janvier",
+  "02": "Février",
+  "03": "Mars",
+  "04": "Avril",
+  "05": "Mai",
+  "06": "Juin",
+  "07": "Juillet",
+  "08": "Aout",
+  "09": "Septembre",
+  "10": "Octobre",
+  "11": "Novembre",
+  "12": "Décembre",
+};
+
+export function monthLabel(ym: string) {
+  if (!ym || ym === "all") return "الكل";
+  if (ym === "active") return "قيد العمل";
+  const [y, m] = ym.split("-");
+  return `${MONTH_NAMES[m] ?? m} ${y}`;
+}
+
+export function fmtNum(n: number | string | null | undefined) {
+  const v = Number(n ?? 0);
+  return Number.isFinite(v) ? v.toLocaleString("fr-FR") : "0";
+}
+
+export function normText(s: string) {
+  return String(s || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
+}
+
+export interface SacSpecs {
+  family: string | null;
+  dimension: string | null;
+  color: string | null;
+  print_color?: string | null;
+  nb_couleurs?: number;
+  recto_verso?: boolean;
+}
+
+export function parseSacSpecs(article: string): SacSpecs {
+  const s = String(article || "");
+  const k = normText(s);
+  let family: string | null = null;
+  if (k.includes("rigide") || k.includes("regide") || k.includes("regise") || k.includes("rigid")) family = "Rigide";
+  else if (k.includes("kraft") || k.includes("krat") || k.includes("craft")) family = "Kraft";
+  else if (k.includes("tnt")) family = "TNT";
+  else if (k.includes("pochette") || k.includes("pochatte") || k.includes("pochtte") || k.includes("pochete")) family = "Pochette";
+  else if (k.includes("zip")) family = "ZIP";
+  else if (k.includes("expedition") || k.includes("livraison")) family = "Expédition";
+  else if (k.includes("plastique") || k.includes("palstique") || k.includes("pastique") || k.includes("sac")) family = "Plastique";
+
+  const dimM = s.match(/(\d{2}\s*[*xX/]\s*\d{2})/);
+  const dimension = dimM ? dimM[1].replace(/\s+/g, "").replace(/[xX/]/g, "*") : null;
+
+  let color: string | null = null;
+  if (/\b(blanc|blanche|balnc|blan|blnc|balan)\b/i.test(k)) color = "blanc";
+  else if (/\b(noir|noire)\b/i.test(k)) color = "noir";
+  else if (/\b(vert|verte)\b/i.test(k)) color = "vert";
+  else if (/\b(marron|maron)\b/i.test(k)) color = "marron";
+  else if (/\b(rose)\b/i.test(k)) color = "rose";
+  else if (/\b(bleu|bleue)\b/i.test(k)) color = "bleu";
+  else if (/\b(beige|biege)\b/i.test(k)) color = "beige";
+
+  const recto_verso = /\br\s*\/\s*v\b|recto\s*\/?\s*verso|deux\s*face/i.test(k);
+  const nb_couleurs = /2\s*c|deux\s*couleur|2\s*couleur/i.test(k) ? 2 : /3\s*c|trois\s*couleur/i.test(k) ? 3 : 1;
+
+  return { family, dimension, color, recto_verso, nb_couleurs };
+}
+
+export function parseQtyInput(raw: string): { qty: number; detail: string | null } {
+  const s = String(raw || "").trim();
+  if (!s) return { qty: 1, detail: null };
+  if (/^\d+(\.\d+)?$/.test(s)) {
+    const n = parseFloat(s);
+    return { qty: n > 0 ? n : 1, detail: null };
+  }
+  const nums = s.match(/\d+(\.\d+)?/g);
+  if (nums && nums.length > 0) {
+    const sum = nums.map(Number).reduce((a, b) => a + b, 0);
+    return { qty: sum > 0 ? sum : 1, detail: s };
+  }
+  return { qty: 1, detail: s };
+}
+
+export interface StockRow {
+  id: string;
+  name: string;
+  unit: string;
+  min_qty: number;
+  default_supplier: string | null;
+  attributes: any;
+  on_hand: number;
+  reserved: number;
+  available: number;
+}
+
+export function matchStockBag(stockItems: StockRow[], articleText: string, explicitSpecs?: SacSpecs | null): StockRow | null {
+  const specs = explicitSpecs?.family || explicitSpecs?.dimension ? explicitSpecs : parseSacSpecs(articleText);
+  if (!specs.family && !specs.dimension) return null;
+
+  let best: StockRow | null = null;
+  let bestScore = 0;
+  for (const item of stockItems) {
+    const attrs = item.attributes ?? {};
+    if (attrs.type !== "sac") continue;
+    let sc = 0;
+    const fam = String(attrs.family || "").toLowerCase();
+    const dim = String(attrs.dimension || "").toLowerCase();
+    const col = String(attrs.color || "").toLowerCase();
+
+    if (specs.family && fam === specs.family.toLowerCase()) sc += 4;
+    else if (specs.family && fam && fam !== specs.family.toLowerCase()) continue;
+
+    if (specs.dimension && dim === specs.dimension.toLowerCase()) sc += 5;
+    else if (specs.dimension && dim && dim !== specs.dimension.toLowerCase()) {
+      // Check swapped dimension (e.g. 25*37 vs 37*25)
+      const [a, b] = specs.dimension.split("*");
+      if (dim === `${b}*${a}`) sc += 4;
+      else continue;
+    }
+
+    if (specs.color && col === specs.color.toLowerCase()) sc += 3;
+    if (sc > bestScore && sc >= 4) {
+      bestScore = sc;
+      best = item;
+    }
+  }
+  return best;
+}
+
+export async function loadStockWithBalances(): Promise<StockRow[]> {
+  const [{ data: items }, { data: bals }, { data: resv }] = await Promise.all([
+    supabase.from("stock_items").select("*").order("name"),
+    supabase.from("stock_balances").select("item_id, on_hand_qty"),
+    supabase.from("stock_reserved").select("item_id, reserved_qty"),
+  ]);
+  const bMap = new Map((bals ?? []).map((b: any) => [b.item_id, Number(b.on_hand_qty ?? 0)]));
+  const rMap = new Map((resv ?? []).map((r: any) => [r.item_id, Number(r.reserved_qty ?? 0)]));
+  return (items ?? []).map((s: any) => {
+    const on_hand = bMap.get(s.id) ?? 0;
+    const reserved = Math.max(0, rMap.get(s.id) ?? 0);
+    return {
+      ...s,
+      min_qty: Number(s.min_qty ?? 0),
+      on_hand,
+      reserved,
+      available: on_hand - reserved,
+    };
+  });
+}
+
+export async function syncStockForLine({
+  line,
+  newEtat,
+  stockItem,
+  userId,
+  isManager,
+}: {
+  line: any;
+  newEtat: Etat;
+  stockItem: StockRow | null;
+  userId: string | null;
+  isManager: boolean;
+}): Promise<{ ok: boolean; warning?: string }> {
+  if (!stockItem) return { ok: true };
+  const qty = Number(line.quantite ?? 0);
+  if (qty <= 0) return { ok: true };
+
+  const attrs = { ...(line.attributes ?? {}) };
+  const lineTag = `line:${line.id}`;
+  const wasReserved = Boolean(attrs.stock_reserved);
+  const wasDeducted = Boolean(attrs.stock_deducted);
+
+  if (newEtat === "en_cours" && !wasDeducted) {
+    if (stockItem.on_hand < qty && !isManager) {
+      return {
+        ok: false,
+        warning: `رصيد "${stockItem.name}" غير كافٍ (المتاح ${fmtNum(stockItem.on_hand)} والمطلوب ${fmtNum(qty)}). تواصل مع المدير.`,
+      };
+    }
+    if (wasReserved) {
+      await supabase.from("stock_moves").insert({
+        item_id: stockItem.id,
+        direction: "adjust",
+        qty,
+        reason: `RESERVE_RELEASE: ${lineTag}`,
+        order_line_id: line.id,
+        user_id: userId,
+      });
+      attrs.stock_reserved = false;
+    }
+    if (stockItem.on_hand >= qty) {
+      const { error } = await supabase.from("stock_moves").insert({
+        item_id: stockItem.id,
+        direction: "out",
+        qty,
+        reason: `خصم إنتاج: ${line.article_text} (${lineTag})`,
+        order_line_id: line.id,
+        user_id: userId,
+      });
+      if (error) return { ok: false, warning: error.message };
+      attrs.stock_deducted = true;
+      await supabase.from("order_lines").update({ attributes: attrs }).eq("id", line.id);
+    } else {
+      await supabase.from("order_lines").update({ attributes: attrs }).eq("id", line.id);
+      return { ok: true, warning: `تحذير: الرصيد (${fmtNum(stockItem.on_hand)}) أقل من المطلوب (${fmtNum(qty)}) — تم التجاوز بصلاحية المدير.` };
+    }
+  } else if (newEtat === "annule") {
+    if (wasReserved) {
+      await supabase.from("stock_moves").insert({
+        item_id: stockItem.id,
+        direction: "adjust",
+        qty,
+        reason: `RESERVE_RELEASE: إلغاء ${lineTag}`,
+        order_line_id: line.id,
+        user_id: userId,
+      });
+      attrs.stock_reserved = false;
+    }
+    if (wasDeducted) {
+      await supabase.from("stock_moves").insert({
+        item_id: stockItem.id,
+        direction: "in",
+        qty,
+        reason: `إرجاع إلغاء: ${line.article_text} (${lineTag})`,
+        order_line_id: line.id,
+        user_id: userId,
+      });
+      attrs.stock_deducted = false;
+    }
+    await supabase.from("order_lines").update({ attributes: attrs }).eq("id", line.id);
+  }
+  return { ok: true };
+}

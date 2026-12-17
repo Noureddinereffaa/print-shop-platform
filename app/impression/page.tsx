@@ -1,5 +1,5 @@
-import OrderBoard from "@/components/OrderBoard";
+import OrderSheet from "@/components/OrderSheet";
 
 export default function ImpressionPage() {
-  return <OrderBoard origin="impression" />;
+  return <OrderSheet origin="impression" />;
 }

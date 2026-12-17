@@ -1,5 +1,5 @@
 // app/api/notify/route.ts — جسر إشعارات واتساب عبر وسيط رخيص (UltraMsg افتراضياً)
-// المتغيرات في Vercel: WHATSAPP_PROVIDER=ultramsg | WHATSAPP_INSTANCE | WHATSAPP_TOKEN
+// المتغيرات في Coolify: WHATSAPP_PROVIDER=ultramsg | WHATSAPP_INSTANCE | WHATSAPP_TOKEN
 // يُستدعى: POST /api/notify { "to": "213xxxxxxxxx", "body": "..." }
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
@@ -31,7 +31,7 @@ async function sendWhatsApp(to: string, body: string) {
   const provider = process.env.WHATSAPP_PROVIDER ?? "ultramsg";
   const token = process.env.WHATSAPP_TOKEN!;
   const instance = process.env.WHATSAPP_INSTANCE!;
-  if (!token || !instance) return { ok: false, detail: "WHATSAPP_TOKEN/WHATSAPP_INSTANCE غير مضبوطين في Vercel" };
+  if (!token || !instance) return { ok: false, detail: "WHATSAPP_TOKEN/WHATSAPP_INSTANCE غير مضبوطين في Coolify" };
   const base = provider === "ultramsg"
     ? `https://api.ultramsg.com/${instance}/messages/chat`
     : `https://api.callmebot.com/whatsapp.php`;
