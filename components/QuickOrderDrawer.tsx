@@ -18,6 +18,13 @@ import {
   fmtNum,
 } from "@/lib/shop";
 
+export interface AppendOrderTarget {
+  orderId: string;
+  customerName: string;
+  channelName: string;
+  date: string;
+}
+
 interface LineDraft {
   product_id: string | null;
   article_text: string;
@@ -57,11 +64,13 @@ const emptyLine = (defaultTech: string): LineDraft => ({
 export default function QuickOrderDrawer({
   open,
   origin,
+  appendToOrder,
   onClose,
   onSaved,
 }: {
   open: boolean;
   origin: "impression" | "serigraphie";
+  appendToOrder?: AppendOrderTarget | null;
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -85,15 +94,18 @@ export default function QuickOrderDrawer({
   const [lines, setLines] = useState<LineDraft[]>([emptyLine(defaultTech)]);
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState("");
+  const [savedBanner, setSavedBanner] = useState("");
 
   useEffect(() => {
     if (!open) return;
     setLines([emptyLine(defaultTech)]);
-    setCustomerName("");
+    setCustomerName(appendToOrder?.customerName ?? "");
     setCustomerId(null);
+    setDate(appendToOrder?.date ?? new Date().toISOString().slice(0, 10));
     setDueDate("");
     setUrgent(false);
     setErr("");
+    setSavedBanner("");
 
     (async () => {
       const [u, ch, us, stEnv, stTech, prods, stItems] = await Promise.all([
@@ -109,9 +121,10 @@ export default function QuickOrderDrawer({
       const chList = ch.data ?? [];
       setChannels(chList);
       if (chList.length) {
-        const pref = origin === "serigraphie"
-          ? chList.find((c: any) => c.name === "Service Sérigraphie")
-          : chList.find((c: any) => c.name === "Service Dz");
+        const pref =
+          origin === "serigraphie"
+            ? chList.find((c: any) => c.name === "Service Sérigraphie")
+            : chList.find((c: any) => c.name === "Service Dz");
         setChannelId((pref ?? chList[0]).id);
       }
       setUsers(us.data ?? []);
@@ -124,9 +137,13 @@ export default function QuickOrderDrawer({
         const c = p.category || "أخرى";
         map.set(c, (map.get(c) ?? 0) + 1);
       }
-      setCats(Array.from(map.entries()).map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count));
+      setCats(
+        Array.from(map.entries())
+          .map(([name, count]) => ({ name, count }))
+          .sort((a, b) => b.count - a.count)
+      );
     })();
-  }, [open, origin, defaultTech]);
+  }, [open, origin, defaultTech, appendToOrder]);
 
   if (!open) return null;
 
@@ -142,7 +159,11 @@ export default function QuickOrderDrawer({
   };
 
   const fetchProducts = async (q: string): Promise<SmartOption[]> => {
-    const query = supabase.from("products").select("id, name, category, default_technique, unit, attributes_json").order("name").limit(10);
+    const query = supabase
+      .from("products")
+      .select("id, name, category, default_technique, unit, attributes_json")
+      .order("name")
+      .limit(10);
     const { data } = q.trim() ? await query.ilike("name", `%${q.trim()}%`) : await query;
     return (data ?? []).map((p: any) => {
       const a = p.attributes_json ?? {};
@@ -179,50 +200,59 @@ export default function QuickOrderDrawer({
     });
   };
 
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const saveOrder = async (keepOpenForNext: boolean) => {
     setErr("");
-    if (!customerName.trim()) return setErr("أدخل اسم العميل");
-    if (!channelId) return setErr("اختر القناة (Page)");
+    setSavedBanner("");
+    if (!appendToOrder) {
+      if (!customerName.trim()) return setErr("أدخل اسم العميل");
+      if (!channelId) return setErr("اختر القناة (Page)");
+    }
     const valid = lines.filter((l) => l.article_text.trim());
     if (!valid.length) return setErr("أضف منتجاً واحداً على الأقل");
 
     setSaving(true);
     try {
-      let cid = customerId;
-      if (!cid) {
-        const { data: ex } = await supabase
-          .from("customers")
-          .select("id")
-          .ilike("name", customerName.trim())
-          .limit(1)
-          .maybeSingle();
-        if (ex) cid = ex.id;
-        else {
-          const { data: created, error: ce } = await supabase
-            .from("customers")
-            .insert({ name: customerName.trim() })
-            .select("id")
-            .single();
-          if (ce) throw ce;
-          cid = created.id;
-        }
-      }
+      let targetOrderId = appendToOrder?.orderId ?? "";
+      const effectiveCustomer = appendToOrder?.customerName ?? customerName.trim();
+      const effectiveDate = appendToOrder?.date ?? date;
 
-      const { data: order, error: oe } = await supabase
-        .from("orders")
-        .insert({
-          date,
-          due_date: dueDate || null,
-          channel_id: channelId,
-          customer_id: cid,
-          commercial_id: me?.id ?? "00000000-0000-4000-8000-000000000001",
-          priority: urgent ? "urgent" : "normal",
-          etat: "en_attente",
-        })
-        .select("id")
-        .single();
-      if (oe) throw oe;
+      if (!targetOrderId) {
+        let cid = customerId;
+        if (!cid) {
+          const { data: ex } = await supabase
+            .from("customers")
+            .select("id")
+            .ilike("name", effectiveCustomer)
+            .limit(1)
+            .maybeSingle();
+          if (ex) cid = ex.id;
+          else {
+            const { data: created, error: ce } = await supabase
+              .from("customers")
+              .insert({ name: effectiveCustomer })
+              .select("id")
+              .single();
+            if (ce) throw ce;
+            cid = created.id;
+          }
+        }
+
+        const { data: order, error: oe } = await supabase
+          .from("orders")
+          .insert({
+            date: effectiveDate,
+            due_date: dueDate || null,
+            channel_id: channelId,
+            customer_id: cid,
+            commercial_id: me?.id ?? "00000000-0000-4000-8000-000000000001",
+            priority: urgent ? "urgent" : "normal",
+            etat: "en_attente",
+          })
+          .select("id")
+          .single();
+        if (oe) throw oe;
+        targetOrderId = order.id;
+      }
 
       for (const l of valid) {
         const { qty, detail } = parseQtyInput(l.quantite_raw);
@@ -236,20 +266,17 @@ export default function QuickOrderDrawer({
               nb_couleurs: l.sac_nb_colors,
             }
           : null;
-        const matchedBag = isSer
-          ? matchStockBag(stockItems, l.article_text, sacObj)
-          : null;
+        const matchedBag = isSer ? matchStockBag(stockItems, l.article_text, sacObj) : null;
 
         const baseAttrs: any = {};
         if (l.external_to) baseAttrs.envoyer_pour = l.external_to;
         if (sacObj) baseAttrs.sac = sacObj;
         if (matchedBag) baseAttrs.stock_item_id = matchedBag.id;
 
-        // Insert primary line in current page's origin
         const { data: primaryLine, error: le } = await supabase
           .from("order_lines")
           .insert({
-            order_id: order.id,
+            order_id: targetOrderId,
             product_id: l.product_id,
             article_text: l.article_text.trim(),
             quantite: qty,
@@ -269,22 +296,20 @@ export default function QuickOrderDrawer({
           .single();
         if (le) throw le;
 
-        // If external_to is set, register in external_jobs
         if (l.external_to) {
           await supabase.from("external_jobs").insert({
             order_line_id: primaryLine.id,
             destination: l.external_to,
-            sent_date: date,
+            sent_date: effectiveDate,
           });
         }
 
-        // Two-way link: if created from Impression with Déstiner à = Sérigraphie, spawn linked Sérigraphie line
         let reserveTargetLineId = primaryLine.id;
         if (origin === "impression" && l.technique === "Sérigraphie") {
           const { data: linkedSer, error: se } = await supabase
             .from("order_lines")
             .insert({
-              order_id: order.id,
+              order_id: targetOrderId,
               parent_line_id: primaryLine.id,
               product_id: l.product_id,
               article_text: l.article_text.trim(),
@@ -307,13 +332,12 @@ export default function QuickOrderDrawer({
           reserveTargetLineId = linkedSer.id;
         }
 
-        // Auto-reserve stock for matching bag
         if (isSer && matchedBag && qty > 0) {
           await supabase.from("stock_moves").insert({
             item_id: matchedBag.id,
             direction: "adjust",
             qty,
-            reason: `RESERVE: ${customerName.trim()} — ${l.article_text.trim()} (line:${reserveTargetLineId})`,
+            reason: `RESERVE: ${effectiveCustomer} — ${l.article_text.trim()} (line:${reserveTargetLineId})`,
             order_line_id: reserveTargetLineId,
             user_id: me?.id ?? null,
           });
@@ -321,7 +345,16 @@ export default function QuickOrderDrawer({
       }
 
       onSaved();
-      onClose();
+      if (keepOpenForNext && !appendToOrder) {
+        setSavedBanner(`✓ تم حفظ طلب "${effectiveCustomer}" (${valid.length} صنف) — أدخل الزبون التالي`);
+        setCustomerName("");
+        setCustomerId(null);
+        setDueDate("");
+        setUrgent(false);
+        setLines([emptyLine(defaultTech)]);
+      } else {
+        onClose();
+      }
     } catch (e: any) {
       setErr(e.message ?? "تعذّر حفظ الطلب");
     } finally {
@@ -332,338 +365,283 @@ export default function QuickOrderDrawer({
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/40 backdrop-blur-[1px]" onClick={onClose}>
       <div
-        className="flex h-full w-full max-w-2xl flex-col bg-white shadow-2xl"
+        className="flex h-full w-full max-w-4xl flex-col bg-white shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
+        {/* الرأس */}
         <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
           <div>
             <h2 className="text-base font-extrabold text-slate-900">
-              + طلب جديد ({origin === "serigraphie" ? "Sérigraphie" : "Impression"})
+              {appendToOrder
+                ? `+ إضافة أصناف للزبون: ${appendToOrder.customerName}`
+                : `+ إدخال طلب زبون (${origin === "serigraphie" ? "Sérigraphie" : "Impression"})`}
             </h2>
             <p className="text-[11px] text-slate-400">
-              {origin === "impression"
-                ? "اختيار Sérigraphie يرسل السطر تلقائياً لصفحة الأكياس"
-                : "فحص وحجز مخزون الأكياس تلقائياً عند الحفظ"}
+              {appendToOrder
+                ? `${appendToOrder.channelName} • ${appendToOrder.date} — ستظهر الأصناف مجمّعة في نفس سطر الزبون`
+                : "بيانات الزبون مرة واحدة بالأعلى، وأسفله جدول سريع لإضافة كل أصنافه في نفس السطر"}
             </p>
           </div>
-          <button onClick={onClose} className="rounded-lg px-2.5 py-1 text-sm font-bold text-slate-400 hover:bg-slate-100 hover:text-slate-700">
+          <button
+            onClick={onClose}
+            className="rounded-lg px-2.5 py-1 text-sm font-bold text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+          >
             ✕ إغلاق
           </button>
         </div>
 
-        <form onSubmit={submit} className="flex-1 space-y-4 overflow-y-auto p-4">
-          {/* القناة (Page) */}
-          <div>
-            <label className="mb-1.5 block text-xs font-bold text-slate-600">القناة (Page)</label>
-            <div className="flex flex-wrap gap-1.5">
-              {channels.map((c) => (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            saveOrder(false);
+          }}
+          className="flex-1 space-y-3 overflow-y-auto p-4"
+        >
+          {savedBanner && (
+            <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-800">
+              {savedBanner}
+            </div>
+          )}
+
+          {/* رأس الزبون الموحد (يُملأ مرة واحدة لكل طلباته) */}
+          {!appendToOrder && (
+            <div className="space-y-2.5 rounded-2xl border border-slate-200 bg-slate-50/80 p-3">
+              <div className="flex flex-wrap gap-1">
+                {channels.map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => setChannelId(c.id)}
+                    className={
+                      "rounded-full border px-2.5 py-0.5 text-[11px] font-bold transition " +
+                      (channelId === c.id
+                        ? "text-white shadow-sm"
+                        : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50")
+                    }
+                    style={channelId === c.id ? { background: c.color, borderColor: c.color } : undefined}
+                  >
+                    {c.name}
+                  </button>
+                ))}
+              </div>
+
+              <div className="grid items-end gap-2 sm:grid-cols-12">
+                <div className="sm:col-span-5">
+                  <SmartInput
+                    label="الزبون (Client)"
+                    fetchOptions={fetchCustomers}
+                    value={customerName}
+                    onValueChange={(v) => {
+                      setCustomerName(v);
+                      setCustomerId(null);
+                    }}
+                    onSelect={(o) => setCustomerId(o.id)}
+                    placeholder="اسم الزبون أو ابحث..."
+                  />
+                </div>
+                <div className="sm:col-span-3">
+                  <label className="mb-1 block text-xs font-semibold text-slate-500">التاريخ</label>
+                  <input
+                    type="date"
+                    value={date}
+                    onChange={(e) => setDate(e.target.value)}
+                    className="w-full rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-xs"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="mb-1 block text-xs font-semibold text-slate-500">التسليم</label>
+                  <input
+                    type="date"
+                    value={dueDate}
+                    onChange={(e) => setDueDate(e.target.value)}
+                    className="w-full rounded-xl border border-slate-300 bg-white px-2 py-2 text-xs"
+                  />
+                </div>
+                <label className="flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-rose-200 bg-white px-2.5 py-2 text-xs font-bold text-rose-700 sm:col-span-2">
+                  <input
+                    type="checkbox"
+                    checked={urgent}
+                    onChange={(e) => setUrgent(e.target.checked)}
+                    className="h-4 w-4 accent-rose-600"
+                  />
+                  Urgent 🔥
+                </label>
+              </div>
+            </div>
+          )}
+
+          {/* اختصارات الكتالوج */}
+          {origin === "impression" && cats.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1">
+              <span className="text-[11px] font-bold text-slate-400">كتالوج سريع (للآخر):</span>
+              {cats.slice(0, 8).map((c) => (
                 <button
-                  key={c.id}
+                  key={c.name}
                   type="button"
-                  onClick={() => setChannelId(c.id)}
-                  className={
-                    "rounded-full border px-3 py-1 text-xs font-bold transition " +
-                    (channelId === c.id ? "text-white shadow-sm" : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50")
-                  }
-                  style={channelId === c.id ? { background: c.color, borderColor: c.color } : undefined}
+                  onClick={() => openCategory(lines.length - 1, c.name)}
+                  className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600 hover:bg-rose-50 hover:text-rose-700"
                 >
-                  {c.name}
+                  {c.name} ({c.count})
                 </button>
               ))}
             </div>
-          </div>
+          )}
 
-          {/* العميل والتاريخ والأولوية */}
-          <div className="grid gap-3 rounded-2xl border border-slate-200 bg-slate-50/70 p-3 sm:grid-cols-2">
-            <div className="sm:col-span-2">
-              <SmartInput
-                label="العميل (Client) — ابحث من 1,483+ عميل أو اكتب اسماً جديداً"
-                fetchOptions={fetchCustomers}
-                value={customerName}
-                onValueChange={(v) => {
-                  setCustomerName(v);
-                  setCustomerId(null);
-                }}
-                onSelect={(o) => setCustomerId(o.id)}
-                placeholder="مثال: Pharmacie El Nour..."
-              />
+          {/* جدول أصناف الزبون المدمج */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-extrabold text-slate-700">طلبات الزبون ({lines.length} صنف)</span>
+              <button
+                type="button"
+                onClick={() => setLines((ls) => [...ls, emptyLine(defaultTech)])}
+                className="rounded-lg bg-slate-900 px-3 py-1 text-xs font-bold text-white hover:bg-slate-800"
+              >
+                + إضافة صنف آخر
+              </button>
             </div>
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-500">التاريخ (Date)</label>
-              <input
-                type="date"
-                value={date}
-                onChange={(e) => setDate(e.target.value)}
-                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-500">موعد التسليم (اختياري)</label>
-              <input
-                type="date"
-                value={dueDate}
-                onChange={(e) => setDueDate(e.target.value)}
-                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
-              />
-            </div>
-            <label className="flex cursor-pointer items-center gap-2 text-xs font-bold text-rose-700 sm:col-span-2">
-              <input
-                type="checkbox"
-                checked={urgent}
-                onChange={(e) => setUrgent(e.target.checked)}
-                className="h-4 w-4 accent-rose-600"
-              />
-              طلب عاجل (Urgent 🔥)
-            </label>
-          </div>
 
-          {/* الأسطر */}
-          {lines.map((l, i) => {
-            const isSer = origin === "serigraphie" || l.technique === "Sérigraphie";
-            const { qty } = parseQtyInput(l.quantite_raw);
-            const matchedBag = isSer
-              ? matchStockBag(stockItems, l.article_text, {
-                  family: l.sac_family || null,
-                  dimension: l.sac_dim || null,
-                  color: l.sac_color || null,
-                })
-              : null;
+            {lines.map((l, i) => {
+              const isSer = origin === "serigraphie" || l.technique === "Sérigraphie";
+              const { qty } = parseQtyInput(l.quantite_raw);
+              const matchedBag = isSer
+                ? matchStockBag(stockItems, l.article_text, {
+                    family: l.sac_family || null,
+                    dimension: l.sac_dim || null,
+                    color: l.sac_color || null,
+                  })
+                : null;
 
-            return (
-              <div key={i} className="space-y-3 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-extrabold text-slate-600">السطر #{i + 1}</span>
-                  {lines.length > 1 && (
-                    <button
-                      type="button"
-                      onClick={() => setLines((ls) => ls.filter((_, x) => x !== i))}
-                      className="text-xs font-semibold text-rose-500 hover:underline"
-                    >
-                      حذف السطر
-                    </button>
-                  )}
-                </div>
-
-                <SmartInput
-                  label="الصنف (Article) — ابحث في الكتالوج أو اكتب بحرية"
-                  fetchOptions={fetchProducts}
-                  value={l.article_text}
-                  onValueChange={(v) => handleArticleChange(i, v)}
-                  onSelect={(o) => {
-                    const p = o.raw;
-                    const min = p.attributes_json?.min_qty;
-                    setLine(i, {
-                      product_id: p.id,
-                      article_text: p.name,
-                      technique: origin === "serigraphie" ? "Sérigraphie" : p.default_technique || l.technique,
-                      ...(min && l.quantite_raw === "1" ? { quantite_raw: String(min) } : {}),
-                    });
-                  }}
-                  placeholder="مثال: sac 30/40 blanc avec vert / carte visite..."
-                />
-
-                {origin === "impression" && cats.length > 0 && (
-                  <div className="flex flex-wrap gap-1">
-                    {cats.slice(0, 7).map((c) => (
-                      <button
-                        key={c.name}
-                        type="button"
-                        onClick={() => openCategory(i, c.name)}
-                        className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600 hover:bg-rose-50 hover:text-rose-700"
-                      >
-                        {c.name} ({c.count})
-                      </button>
-                    ))}
-                  </div>
-                )}
-
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                  <div>
-                    <label className="mb-1 block text-xs font-semibold text-slate-500">الكمية (Quantité)</label>
-                    <input
-                      value={l.quantite_raw}
-                      onChange={(e) => setLine(i, { quantite_raw: e.target.value })}
-                      placeholder="500 أو 100/100"
-                      className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-bold"
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-xs font-semibold text-slate-500">التقنية (Déstiner à)</label>
-                    <select
-                      value={l.technique}
-                      onChange={(e) => setLine(i, { technique: e.target.value })}
-                      className="w-full rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-sm"
-                    >
-                      {techOptions.map((t) => (
-                        <option key={t} value={t}>
-                          {t}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div className="col-span-2 sm:col-span-1">
-                    <label className="mb-1 block text-xs font-semibold text-slate-500">إرسال لـ (Envoyer pour)</label>
-                    <select
-                      value={l.external_to}
-                      onChange={(e) => setLine(i, { external_to: e.target.value })}
-                      className="w-full rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-sm"
-                    >
-                      <option value="">داخلي (بالمطبعة)</option>
-                      {envOptions.map((o) => (
-                        <option key={o} value={o}>
-                          {o}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-
-                {/* الطاقم */}
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                  <div>
-                    <label className="mb-1 block text-xs font-semibold text-slate-500">Infographe</label>
-                    <select
-                      value={l.infographe_id}
-                      onChange={(e) => setLine(i, { infographe_id: e.target.value })}
-                      className="w-full rounded-xl border border-slate-300 bg-white px-2 py-2 text-xs"
-                    >
-                      <option value="">— غير محدد —</option>
-                      {infographes.map((u) => (
-                        <option key={u.id} value={u.id}>
-                          {u.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  {isSer && (
-                    <div>
-                      <label className="mb-1 block text-xs font-semibold text-slate-500">Sérigraphe</label>
+              return (
+                <div key={i} className="space-y-2 rounded-xl border border-slate-200 bg-white p-2.5 shadow-sm">
+                  {/* السطر الرئيسي المضغوط */}
+                  <div className="grid items-end gap-2 sm:grid-cols-12">
+                    <div className="sm:col-span-5">
+                      <SmartInput
+                        label={`#${i + 1} الصنف (Article)`}
+                        fetchOptions={fetchProducts}
+                        value={l.article_text}
+                        onValueChange={(v) => handleArticleChange(i, v)}
+                        onSelect={(o) => {
+                          const p = o.raw;
+                          const min = p.attributes_json?.min_qty;
+                          setLine(i, {
+                            product_id: p.id,
+                            article_text: p.name,
+                            technique: origin === "serigraphie" ? "Sérigraphie" : p.default_technique || l.technique,
+                            ...(min && l.quantite_raw === "1" ? { quantite_raw: String(min) } : {}),
+                          });
+                        }}
+                        placeholder="اسم الصنف أو ابحث..."
+                      />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="mb-1 block text-[11px] font-semibold text-slate-500">الكمية</label>
+                      <input
+                        value={l.quantite_raw}
+                        onChange={(e) => setLine(i, { quantite_raw: e.target.value })}
+                        placeholder="500"
+                        className="w-full rounded-xl border border-slate-300 px-2.5 py-2 text-sm font-bold"
+                      />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="mb-1 block text-[11px] font-semibold text-slate-500">Déstiner à</label>
                       <select
-                        value={l.serigraphe_id}
-                        onChange={(e) => setLine(i, { serigraphe_id: e.target.value })}
+                        value={l.technique}
+                        onChange={(e) => setLine(i, { technique: e.target.value })}
                         className="w-full rounded-xl border border-slate-300 bg-white px-2 py-2 text-xs"
                       >
-                        <option value="">— غير محدد —</option>
-                        {serigraphes.map((u) => (
+                        {techOptions.map((t) => (
+                          <option key={t} value={t}>
+                            {t}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="mb-1 block text-[11px] font-semibold text-slate-500">
+                        {isSer ? "Sérigraphe" : "Infographe"}
+                      </label>
+                      <select
+                        value={isSer ? l.serigraphe_id : l.infographe_id}
+                        onChange={(e) =>
+                          setLine(
+                            i,
+                            isSer ? { serigraphe_id: e.target.value } : { infographe_id: e.target.value }
+                          )
+                        }
+                        className="w-full rounded-xl border border-slate-300 bg-white px-2 py-2 text-xs"
+                      >
+                        <option value="">—</option>
+                        {(isSer ? serigraphes : infographes).map((u) => (
                           <option key={u.id} value={u.id}>
                             {u.name}
                           </option>
                         ))}
                       </select>
                     </div>
-                  )}
-                  <div>
-                    <label className="mb-1 block text-xs font-semibold text-slate-500">Video/Photo</label>
+                    <div className="flex items-center justify-end sm:col-span-1">
+                      {lines.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => setLines((ls) => ls.filter((_, x) => x !== i))}
+                          className="rounded-lg bg-rose-50 px-2.5 py-2 text-xs font-bold text-rose-600 hover:bg-rose-100"
+                          title="حذف"
+                        >
+                          ✕
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* السطر الثانوي المضغوط: بقية الحقول + الملاحظة */}
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {isSer && (
+                      <select
+                        value={l.infographe_id}
+                        onChange={(e) => setLine(i, { infographe_id: e.target.value })}
+                        className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[11px]"
+                      >
+                        <option value="">Infographe: —</option>
+                        {infographes.map((u) => (
+                          <option key={u.id} value={u.id}>
+                            {u.name}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                    {!isSer && (
+                      <select
+                        value={l.external_to}
+                        onChange={(e) => setLine(i, { external_to: e.target.value })}
+                        className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[11px]"
+                      >
+                        <option value="">Envoyer pour: داخلي</option>
+                        {envOptions.map((o) => (
+                          <option key={o} value={o}>
+                            {o}
+                          </option>
+                        ))}
+                      </select>
+                    )}
                     <select
                       value={l.photographer_id}
                       onChange={(e) => setLine(i, { photographer_id: e.target.value })}
-                      className="w-full rounded-xl border border-slate-300 bg-white px-2 py-2 text-xs"
+                      className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[11px]"
                     >
-                      <option value="">— لا أحد —</option>
+                      <option value="">Video/Photo: —</option>
                       {photographers.map((u) => (
                         <option key={u.id} value={u.id}>
                           {u.name}
                         </option>
                       ))}
                     </select>
-                  </div>
-                </div>
-
-                {/* مواصفات الكيس وفحص المخزون التلقائي */}
-                {isSer && (
-                  <div className="space-y-2 rounded-xl border border-amber-200 bg-amber-50/50 p-2.5">
-                    <div className="text-[11px] font-bold text-amber-800">مواصفات الكيس + ربط المخزون</div>
-                    <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-5">
-                      <select
-                        value={l.sac_family}
-                        onChange={(e) => setLine(i, { sac_family: e.target.value })}
-                        className="rounded-lg border border-amber-200 bg-white px-1.5 py-1 text-xs"
-                      >
-                        <option value="">النوع</option>
-                        {SAC_FAMILIES.map((f) => (
-                          <option key={f} value={f}>
-                            {f}
-                          </option>
-                        ))}
-                      </select>
-                      <select
-                        value={l.sac_dim}
-                        onChange={(e) => setLine(i, { sac_dim: e.target.value })}
-                        className="rounded-lg border border-amber-200 bg-white px-1.5 py-1 text-xs"
-                      >
-                        <option value="">المقاس</option>
-                        {SAC_DIMS.map((d) => (
-                          <option key={d} value={d}>
-                            {d}
-                          </option>
-                        ))}
-                      </select>
-                      <select
-                        value={l.sac_color}
-                        onChange={(e) => setLine(i, { sac_color: e.target.value })}
-                        className="rounded-lg border border-amber-200 bg-white px-1.5 py-1 text-xs"
-                      >
-                        <option value="">اللون</option>
-                        {SAC_COLORS.map((c) => (
-                          <option key={c} value={c}>
-                            {c}
-                          </option>
-                        ))}
-                      </select>
-                      <select
-                        value={l.sac_nb_colors}
-                        onChange={(e) => setLine(i, { sac_nb_colors: Number(e.target.value) })}
-                        className="rounded-lg border border-amber-200 bg-white px-1.5 py-1 text-xs"
-                      >
-                        <option value={1}>1 لون</option>
-                        <option value={2}>2 ألوان</option>
-                        <option value={3}>3 ألوان</option>
-                      </select>
-                      <label className="flex items-center justify-center gap-1 rounded-lg border border-amber-200 bg-white px-1.5 py-1 text-xs font-semibold">
-                        <input
-                          type="checkbox"
-                          checked={l.sac_rv}
-                          onChange={(e) => setLine(i, { sac_rv: e.target.checked })}
-                        />
-                        R/V
-                      </label>
-                    </div>
-                    {matchedBag ? (
-                      <div
-                        className={
-                          "flex items-center justify-between rounded-lg px-2.5 py-1.5 text-xs font-bold " +
-                          (matchedBag.available >= qty
-                            ? "bg-emerald-100 text-emerald-800"
-                            : "bg-rose-100 text-rose-800")
-                        }
-                      >
-                        <span>
-                          المطابق: {matchedBag.name} (متاح صافي: {fmtNum(matchedBag.available)})
-                        </span>
-                        <span>
-                          {matchedBag.available >= qty
-                            ? `✓ سيتم حجز ${fmtNum(qty)}`
-                            : `⚠ نقص ${fmtNum(qty - matchedBag.available)}`}
-                        </span>
-                      </div>
-                    ) : (
-                      <div className="text-[11px] text-amber-700">
-                        حدد النوع والمقاس واللون لربط الكيس تلقائياً بالمخزون.
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {/* الملاحظة والمنطاج */}
-                <div className="space-y-1.5">
-                  <div className="flex items-center gap-2">
                     <input
                       value={l.remarque}
                       onChange={(e) => setLine(i, { remarque: e.target.value })}
-                      placeholder="Remarque (ملاحظة)..."
-                      className="flex-1 rounded-xl border border-slate-300 px-3 py-1.5 text-xs"
+                      placeholder="Remarque..."
+                      className="min-w-[140px] flex-1 rounded-lg border border-slate-200 px-2.5 py-1 text-[11px]"
                     />
-                    <label className="flex shrink-0 cursor-pointer items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-bold text-rose-700">
+                    <label className="flex cursor-pointer items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2 py-1 text-[11px] font-bold text-rose-700">
                       <input
                         type="checkbox"
                         checked={l.montage}
@@ -672,9 +650,7 @@ export default function QuickOrderDrawer({
                       />
                       منطاج
                     </label>
-                  </div>
-                  <div className="flex flex-wrap gap-1">
-                    {REMARQUE_PRESETS.map((p) => (
+                    {REMARQUE_PRESETS.slice(0, 3).map((p) => (
                       <button
                         key={p}
                         type="button"
@@ -684,24 +660,74 @@ export default function QuickOrderDrawer({
                             ...(p === "منطاج" ? { montage: true } : {}),
                           })
                         }
-                        className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600 hover:bg-slate-200"
+                        className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] text-slate-600 hover:bg-slate-200"
                       >
-                        + {p}
+                        +{p}
                       </button>
                     ))}
                   </div>
-                </div>
-              </div>
-            );
-          })}
 
-          <button
-            type="button"
-            onClick={() => setLines((ls) => [...ls, emptyLine(defaultTech)])}
-            className="w-full rounded-2xl border-2 border-dashed border-slate-300 py-2.5 text-xs font-bold text-slate-600 hover:border-rose-400 hover:text-rose-600"
-          >
-            + إضافة سطر آخر لنفس العميل
-          </button>
+                  {/* مواصفات الكيس ومؤشر المخزون */}
+                  {isSer && (
+                    <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50/60 px-2 py-1.5 text-[11px]">
+                      <select
+                        value={l.sac_family}
+                        onChange={(e) => setLine(i, { sac_family: e.target.value })}
+                        className="rounded border border-amber-200 bg-white px-1.5 py-0.5"
+                      >
+                        <option value="">النوع</option>
+                        {SAC_FAMILIES.map((f) => (
+                          <option key={f} value={f}>{f}</option>
+                        ))}
+                      </select>
+                      <select
+                        value={l.sac_dim}
+                        onChange={(e) => setLine(i, { sac_dim: e.target.value })}
+                        className="rounded border border-amber-200 bg-white px-1.5 py-0.5"
+                      >
+                        <option value="">المقاس</option>
+                        {SAC_DIMS.map((d) => (
+                          <option key={d} value={d}>{d}</option>
+                        ))}
+                      </select>
+                      <select
+                        value={l.sac_color}
+                        onChange={(e) => setLine(i, { sac_color: e.target.value })}
+                        className="rounded border border-amber-200 bg-white px-1.5 py-0.5"
+                      >
+                        <option value="">اللون</option>
+                        {SAC_COLORS.map((c) => (
+                          <option key={c} value={c}>{c}</option>
+                        ))}
+                      </select>
+                      <label className="flex items-center gap-1 rounded border border-amber-200 bg-white px-1.5 py-0.5 font-semibold">
+                        <input
+                          type="checkbox"
+                          checked={l.sac_rv}
+                          onChange={(e) => setLine(i, { sac_rv: e.target.checked })}
+                        />
+                        R/V
+                      </label>
+                      {matchedBag ? (
+                        <span
+                          className={
+                            "mr-auto rounded px-2 py-0.5 font-bold " +
+                            (matchedBag.available >= qty
+                              ? "bg-emerald-100 text-emerald-800"
+                              : "bg-rose-100 text-rose-800")
+                          }
+                        >
+                          {matchedBag.name}: متاح {fmtNum(matchedBag.available)}
+                        </span>
+                      ) : (
+                        <span className="mr-auto text-[10px] text-amber-700">اختر النوع والمقاس لربط المخزون</span>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
 
           {err && (
             <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-bold text-rose-700">
@@ -709,25 +735,34 @@ export default function QuickOrderDrawer({
             </div>
           )}
 
-          <div className="sticky bottom-0 flex gap-2 border-t border-slate-100 bg-white pt-3">
+          <div className="sticky bottom-0 flex flex-wrap gap-2 border-t border-slate-100 bg-white pt-3">
             <button
               type="submit"
               disabled={saving}
-              className="flex-1 rounded-xl bg-rose-600 py-3 text-sm font-extrabold text-white shadow hover:bg-rose-700 disabled:opacity-50"
+              className="flex-1 rounded-xl bg-rose-600 py-2.5 text-xs font-extrabold text-white shadow hover:bg-rose-700 disabled:opacity-50 sm:text-sm"
             >
-              {saving ? "جارٍ الحفظ…" : "حفظ الطلب وإرساله للطابور"}
+              {saving ? "جارٍ الحفظ…" : appendToOrder ? "إضافة الأصناف للزبون" : "حفظ الطلب وإغلاق"}
             </button>
+            {!appendToOrder && (
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => saveOrder(true)}
+                className="rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-extrabold text-white hover:bg-slate-800 disabled:opacity-50"
+              >
+                حفظ + زبون آخر
+              </button>
+            )}
             <button
               type="button"
               onClick={onClose}
-              className="rounded-xl border border-slate-200 px-4 py-3 text-sm font-bold text-slate-600"
+              className="rounded-xl border border-slate-200 px-4 py-2.5 text-xs font-bold text-slate-600"
             >
               إلغاء
             </button>
           </div>
         </form>
 
-        {/* مودال اختيار الصنف من الفئة */}
         {catOpen && (
           <div
             className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center"

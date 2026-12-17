@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { getMe } from "@/lib/me";
-import QuickOrderDrawer from "@/components/QuickOrderDrawer";
+import QuickOrderDrawer, { AppendOrderTarget } from "@/components/QuickOrderDrawer";
 import {
   Etat,
   ETAT_LABEL,
@@ -66,6 +66,7 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
 
   // النوافذ الجانبية والمعاينة
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [appendTarget, setAppendTarget] = useState<AppendOrderTarget | null>(null);
   const [photoModal, setPhotoModal] = useState<any | null>(null);
   const [editRemId, setEditRemId] = useState<string | null>(null);
   const [editRemVal, setEditRemVal] = useState("");
@@ -286,7 +287,9 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
     }
   };
 
-  const moveQueue = async (idx: number, dir: -1 | 1) => {
+  const moveQueue = async (lineId: string, dir: -1 | 1) => {
+    const idx = filtered.findIndex((x) => x.id === lineId);
+    if (idx < 0) return;
     const target = idx + dir;
     if (target < 0 || target >= filtered.length) return;
     const a = filtered[idx];
@@ -364,7 +367,22 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
     URL.revokeObjectURL(url);
   };
 
-  const visibleRows = filtered.slice(0, limitShow);
+  const groupedOrders = useMemo(() => {
+    const groups: { orderId: string; order: any; carried: boolean; lines: any[] }[] = [];
+    const byId = new Map<string, { orderId: string; order: any; carried: boolean; lines: any[] }>();
+    for (const r of filtered) {
+      let g = byId.get(r.order_id);
+      if (!g) {
+        g = { orderId: r.order_id, order: r.orders, carried: Boolean(r._carried), lines: [] };
+        byId.set(r.order_id, g);
+        groups.push(g);
+      }
+      g.lines.push(r);
+    }
+    return groups;
+  }, [filtered]);
+
+  const visibleGroups = groupedOrders.slice(0, limitShow);
   const visibleSeps = separators.filter((s) => !s.month || month === "all" || month === "active" || s.month === month);
 
   return (
@@ -410,7 +428,7 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
             ⬇ تصدير Excel/CSV
           </button>
           <button
-            onClick={() => setDrawerOpen(true)}
+            onClick={() => { setAppendTarget(null); setDrawerOpen(true); }}
             className="rounded-xl bg-rose-600 px-4 py-2 text-xs font-extrabold text-white shadow-sm hover:bg-rose-700 sm:text-sm"
           >
             + طلب جديد
@@ -515,7 +533,8 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
 
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2 text-[11px]">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded-lg bg-slate-100 px-2 py-0.5 font-bold text-slate-700">الإجمالي: {fmtNum(stats.total)}</span>
+            <span className="rounded-lg bg-slate-900 px-2 py-0.5 font-bold text-white">الزبائن: {fmtNum(groupedOrders.length)}</span>
+            <span className="rounded-lg bg-slate-100 px-2 py-0.5 font-bold text-slate-700">الأصناف: {fmtNum(stats.total)}</span>
             <span className="rounded-lg bg-slate-100 px-2 py-0.5 font-semibold text-slate-600">En attente: {stats.attente}</span>
             <span className="rounded-lg bg-amber-100 px-2 py-0.5 font-semibold text-amber-800">En cours: {stats.cours}</span>
             <span className="rounded-lg bg-emerald-100 px-2 py-0.5 font-semibold text-emerald-800">Finie: {stats.finie}</span>
@@ -591,322 +610,385 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
                   <th className="px-2.5 py-2.5">Video / Photo</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
-                {visibleRows.map((r, idx) => {
-                  const ch = r.orders?.channels;
-                  const photos = (r.assets ?? []).filter((a: any) => a.kind === "photo" || a.kind === "mockup" || a.kind === "bat");
-                  const isUrgent = r.orders?.priority === "urgent";
-                  const envDest = r.external_jobs?.[0]?.destination ?? r.attributes?.envoyer_pour ?? "";
-                  const matchedBag =
-                    origin === "serigraphie"
-                      ? stockItems.find((s) => s.id === r.attributes?.stock_item_id) ??
-                        matchStockBag(stockItems, r.article_text, r.attributes?.sac)
-                      : null;
+              <tbody>
+                {visibleGroups.map((g) => {
+                  const ch = g.order?.channels;
+                  const isUrgent = g.order?.priority === "urgent";
+                  const firstLine = g.lines[0];
+                  const span = g.lines.length;
 
-                  return (
-                    <tr key={r.id} className={"transition hover:bg-slate-50/90 " + (ETAT_ROW_BG[r.etat as Etat] ?? "")}>
-                      {origin === "serigraphie" && (
-                        <td className="px-1.5 py-2 text-center">
-                          <div className="flex flex-col items-center">
-                            <button onClick={() => moveQueue(idx, -1)} className="text-[10px] leading-none text-slate-400 hover:text-rose-600" title="أعلى">▲</button>
-                            <button onClick={() => moveQueue(idx, 1)} className="text-[10px] leading-none text-slate-400 hover:text-rose-600" title="أسفل">▼</button>
-                          </div>
-                        </td>
-                      )}
+                  return g.lines.map((r, lineIdx) => {
+                    const isFirst = lineIdx === 0;
+                    const photos = (r.assets ?? []).filter((a: any) => a.kind === "photo" || a.kind === "mockup" || a.kind === "bat");
+                    const envDest = r.external_jobs?.[0]?.destination ?? r.attributes?.envoyer_pour ?? "";
+                    const matchedBag =
+                      origin === "serigraphie"
+                        ? stockItems.find((s) => s.id === r.attributes?.stock_item_id) ??
+                          matchStockBag(stockItems, r.article_text, r.attributes?.sac)
+                        : null;
 
-                      {/* Date */}
-                      <td className="whitespace-nowrap px-2.5 py-2 align-top">
-                        <div className="font-mono text-[11px] font-semibold text-slate-700">{r.orders?.date}</div>
-                        <div className="mt-0.5 flex flex-wrap gap-1">
-                          {r._carried && <span className="rounded bg-amber-100 px-1 py-0.5 text-[9px] font-bold text-amber-800">مُرحَّل</span>}
-                          {r.orders?.due_date && (
-                            <span className="rounded bg-slate-100 px-1 py-0.5 text-[9px] font-semibold text-slate-600">
-                              تسليم {r.orders.due_date.slice(5)}
+                    return (
+                      <tr
+                        key={r.id}
+                        className={
+                          (isFirst ? "border-t-2 border-slate-300 " : "border-t border-slate-100 ") +
+                          "transition hover:bg-slate-50/90 " +
+                          (ETAT_ROW_BG[r.etat as Etat] ?? "")
+                        }
+                      >
+                        {origin === "serigraphie" && (
+                          <td className="px-1.5 py-2 text-center align-top">
+                            <div className="flex flex-col items-center">
+                              <button onClick={() => moveQueue(r.id, -1)} className="text-[10px] leading-none text-slate-400 hover:text-rose-600" title="أعلى">▲</button>
+                              <button onClick={() => moveQueue(r.id, 1)} className="text-[10px] leading-none text-slate-400 hover:text-rose-600" title="أسفل">▼</button>
+                            </div>
+                          </td>
+                        )}
+
+                        {/* Date (مدمج مرة واحدة للزبون) */}
+                        {isFirst && (
+                          <td rowSpan={span} className="whitespace-nowrap border-l border-slate-200 bg-white px-2.5 py-2 align-top">
+                            <div className="font-mono text-[11px] font-semibold text-slate-700">{g.order?.date}</div>
+                            <div className="mt-0.5 flex flex-wrap gap-1">
+                              {g.carried && <span className="rounded bg-amber-100 px-1 py-0.5 text-[9px] font-bold text-amber-800">مُرحَّل</span>}
+                              {g.order?.due_date && (
+                                <span className="rounded bg-slate-100 px-1 py-0.5 text-[9px] font-semibold text-slate-600">
+                                  تسليم {g.order.due_date.slice(5)}
+                                </span>
+                              )}
+                              <button
+                                onClick={() => toggleUrgent(firstLine)}
+                                className={"rounded px-1 py-0.5 text-[9px] font-bold " + (isUrgent ? "bg-red-600 text-white" : "bg-slate-100 text-slate-400 hover:text-red-600")}
+                                title="تبديل عاجل"
+                              >
+                                {isUrgent ? "Urgent" : "عادي"}
+                              </button>
+                            </div>
+                          </td>
+                        )}
+
+                        {/* Page / Channel (مدمج مرة واحدة للزبون) */}
+                        {isFirst && (
+                          <td rowSpan={span} className="whitespace-nowrap border-l border-slate-200 bg-white px-2.5 py-2 align-top">
+                            <span
+                              className="inline-block rounded-full px-2.5 py-0.5 text-[11px] font-bold text-white"
+                              style={{ background: ch?.color ?? "#64748b" }}
+                            >
+                              {ch?.name ?? "—"}
                             </span>
-                          )}
-                          <button
-                            onClick={() => toggleUrgent(r)}
-                            className={"rounded px-1 py-0.5 text-[9px] font-bold " + (isUrgent ? "bg-red-600 text-white" : "bg-slate-100 text-slate-400 hover:text-red-600")}
-                            title="تبديل عاجل"
+                          </td>
+                        )}
+
+                        {/* Client (مدمج مرة واحدة للزبون + زر إضافة صنف له) */}
+                        {isFirst && (
+                          <td rowSpan={span} className="max-w-[180px] border-l border-slate-200 bg-white px-2.5 py-2 align-top">
+                            <div className="font-extrabold text-slate-900">{g.order?.customers?.name}</div>
+                            <div className="mt-0.5 flex flex-wrap items-center gap-1">
+                              <span className="font-mono text-[10px] text-slate-400">{g.order?.order_no}</span>
+                              {span > 1 && (
+                                <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-700">
+                                  {span} أصناف
+                                </span>
+                              )}
+                            </div>
+                            <button
+                              onClick={() => {
+                                setAppendTarget({
+                                  orderId: g.orderId,
+                                  customerName: g.order?.customers?.name ?? "",
+                                  channelName: ch?.name ?? "",
+                                  date: g.order?.date ?? "",
+                                });
+                                setDrawerOpen(true);
+                              }}
+                              className="mt-1.5 rounded-lg border border-dashed border-slate-300 px-2 py-0.5 text-[10px] font-bold text-slate-600 hover:border-rose-400 hover:text-rose-600"
+                            >
+                              + صنف للزبون
+                            </button>
+                          </td>
+                        )}
+
+                        {/* Infographe */}
+                        <td className="px-2 py-2 align-top">
+                          <select
+                            value={r.infographe_id ?? ""}
+                            onChange={(e) => patchLine(r.id, { infographe_id: e.target.value || null })}
+                            className="rounded-lg border border-slate-200 bg-white px-1.5 py-1 text-[11px] font-semibold text-slate-700"
                           >
-                            {isUrgent ? "Urgent" : "عادي"}
-                          </button>
-                        </div>
-                      </td>
+                            <option value="">—</option>
+                            {infographes.map((u) => (
+                              <option key={u.id} value={u.id}>{u.name}</option>
+                            ))}
+                          </select>
+                        </td>
 
-                      {/* Page (Channel) */}
-                      <td className="whitespace-nowrap px-2.5 py-2 align-top">
-                        <span
-                          className="inline-block rounded-full px-2.5 py-0.5 text-[11px] font-bold text-white"
-                          style={{ background: ch?.color ?? "#64748b" }}
-                        >
-                          {ch?.name ?? "—"}
-                        </span>
-                      </td>
+                        {/* Déstiner à (Impression only) */}
+                        {origin === "impression" && (
+                          <td className="whitespace-nowrap px-2 py-2 align-top">
+                            <span className={"inline-block rounded-lg px-2 py-0.5 text-[11px] font-bold " + (r.technique === "Sérigraphie" ? "bg-pink-100 text-pink-800" : "bg-slate-100 text-slate-700")}>
+                              {r.technique}
+                            </span>
+                          </td>
+                        )}
 
-                      {/* Client */}
-                      <td className="max-w-[160px] px-2.5 py-2 align-top">
-                        <div className="font-bold text-slate-900">{r.orders?.customers?.name}</div>
-                        <div className="font-mono text-[10px] text-slate-400">{r.orders?.order_no}</div>
-                      </td>
+                        {/* Article */}
+                        <td className="min-w-[210px] max-w-[300px] px-2.5 py-2 align-top">
+                          <div className={"font-semibold text-slate-900 " + (r.etat === "annule" ? "line-through" : "")}>
+                            {r.article_text}
+                          </div>
+                          {origin === "serigraphie" && matchedBag && r.etat !== "finie" && r.etat !== "annule" && (
+                            <div
+                              className={
+                                "mt-1 inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-bold " +
+                                (matchedBag.on_hand >= Number(r.quantite)
+                                  ? "bg-emerald-50 text-emerald-700"
+                                  : "bg-red-100 text-red-700")
+                              }
+                            >
+                              <span>{matchedBag.name}:</span>
+                              <span>{fmtNum(matchedBag.on_hand)} متاح</span>
+                            </div>
+                          )}
+                        </td>
 
-                      {/* Infographe */}
-                      <td className="px-2 py-2 align-top">
-                        <select
-                          value={r.infographe_id ?? ""}
-                          onChange={(e) => patchLine(r.id, { infographe_id: e.target.value || null })}
-                          className="rounded-lg border border-slate-200 bg-white px-1.5 py-1 text-[11px] font-semibold text-slate-700"
-                        >
-                          <option value="">—</option>
-                          {infographes.map((u) => (
-                            <option key={u.id} value={u.id}>{u.name}</option>
-                          ))}
-                        </select>
-                      </td>
-
-                      {/* Déstiner à (Impression only) */}
-                      {origin === "impression" && (
-                        <td className="whitespace-nowrap px-2 py-2 align-top">
-                          <span className={"inline-block rounded-lg px-2 py-0.5 text-[11px] font-bold " + (r.technique === "Sérigraphie" ? "bg-pink-100 text-pink-800" : "bg-slate-100 text-slate-700")}>
-                            {r.technique}
+                        {/* Quantité */}
+                        <td className="whitespace-nowrap px-2.5 py-2 align-top">
+                          <span className="rounded-lg bg-slate-900 px-2 py-0.5 font-mono text-[11px] font-bold text-white">
+                            {r.qty_detail ?? fmtNum(r.quantite)}
                           </span>
                         </td>
-                      )}
 
-                      {/* Article */}
-                      <td className="min-w-[210px] max-w-[300px] px-2.5 py-2 align-top">
-                        <div className={"font-semibold text-slate-900 " + (r.etat === "annule" ? "line-through" : "")}>
-                          {r.article_text}
-                        </div>
-                        {origin === "serigraphie" && matchedBag && r.etat !== "finie" && r.etat !== "annule" && (
-                          <div
-                            className={
-                              "mt-1 inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-bold " +
-                              (matchedBag.on_hand >= Number(r.quantite)
-                                ? "bg-emerald-50 text-emerald-700"
-                                : "bg-red-100 text-red-700")
-                            }
-                          >
-                            <span>{matchedBag.name}:</span>
-                            <span>{fmtNum(matchedBag.on_hand)} متاح</span>
-                          </div>
-                        )}
-                      </td>
-
-                      {/* Quantité */}
-                      <td className="whitespace-nowrap px-2.5 py-2 align-top">
-                        <span className="rounded-lg bg-slate-900 px-2 py-0.5 font-mono text-[11px] font-bold text-white">
-                          {r.qty_detail ?? fmtNum(r.quantite)}
-                        </span>
-                      </td>
-
-                      {/* Envoyer pour / Sérigraphe */}
-                      {origin === "impression" ? (
-                        <td className="px-2 py-2 align-top">
-                          <select
-                            value={envDest}
-                            onChange={async (e) => {
-                              const v = e.target.value;
-                              const nextAttrs = { ...(r.attributes ?? {}), envoyer_pour: v || undefined };
-                              await patchLine(r.id, { attributes: nextAttrs });
-                              if (v) {
-                                await supabase.from("external_jobs").insert({
-                                  order_line_id: r.id,
-                                  destination: v,
-                                  sent_date: new Date().toISOString().slice(0, 10),
-                                });
-                              }
-                            }}
-                            className="rounded-lg border border-slate-200 bg-white px-1.5 py-1 text-[11px]"
-                          >
-                            <option value="">داخلي</option>
-                            {ENVOYER_POUR_DEFAULT.map((o) => <option key={o} value={o}>{o}</option>)}
-                          </select>
-                        </td>
-                      ) : (
-                        <td className="px-2 py-2 align-top">
-                          <select
-                            value={r.serigraphe_id ?? ""}
-                            onChange={(e) => patchLine(r.id, { serigraphe_id: e.target.value || null })}
-                            className="rounded-lg border border-slate-200 bg-white px-1.5 py-1 text-[11px] font-bold text-slate-800"
-                          >
-                            <option value="">—</option>
-                            {serigraphes.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
-                          </select>
-                        </td>
-                      )}
-
-                      {/* Etat */}
-                      <td className="px-2 py-2 align-top">
-                        <select
-                          value={r.etat}
-                          onChange={(e) => updateLineEtat(r, e.target.value as Etat)}
-                          className={"rounded-full border px-2 py-1 text-[11px] font-bold outline-none " + ETAT_STYLE[r.etat as Etat]}
-                        >
-                          <option value="en_attente">En attente</option>
-                          <option value="en_cours">En cours</option>
-                          <option value="finie">Finie</option>
-                          <option value="annule">Annulé</option>
-                        </select>
-                      </td>
-
-                      {/* Remarque + Montage */}
-                      <td className="max-w-[190px] px-2 py-2 align-top">
-                        <div className="flex items-center gap-1">
-                          <button
-                            onClick={() => patchLine(r.id, { montage_state: r.montage_state === "montage" ? null : "montage" })}
-                            className={"shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold " + (r.montage_state === "montage" ? "bg-red-600 text-white" : "bg-slate-100 text-slate-400 hover:text-red-600")}
-                            title="تبديل حالة منطاج"
-                          >
-                            منطاج
-                          </button>
-                          {editRemId === r.id ? (
-                            <input
-                              autoFocus
-                              value={editRemVal}
-                              onChange={(e) => setEditRemVal(e.target.value)}
-                              onBlur={async () => {
-                                await patchLine(r.id, { remarque: editRemVal.trim() || null });
-                                setEditRemId(null);
-                              }}
-                              onKeyDown={async (e) => {
-                                if (e.key === "Enter") {
-                                  await patchLine(r.id, { remarque: editRemVal.trim() || null });
-                                  setEditRemId(null);
+                        {/* Envoyer pour / Sérigraphe */}
+                        {origin === "impression" ? (
+                          <td className="px-2 py-2 align-top">
+                            <select
+                              value={envDest}
+                              onChange={async (e) => {
+                                const v = e.target.value;
+                                const nextAttrs = { ...(r.attributes ?? {}), envoyer_pour: v || undefined };
+                                await patchLine(r.id, { attributes: nextAttrs });
+                                if (v) {
+                                  await supabase.from("external_jobs").insert({
+                                    order_line_id: r.id,
+                                    destination: v,
+                                    sent_date: new Date().toISOString().slice(0, 10),
+                                  });
                                 }
                               }}
-                              className="w-full rounded border border-rose-400 px-1.5 py-0.5 text-[11px]"
-                            />
-                          ) : (
-                            <button
-                              onClick={() => { setEditRemId(r.id); setEditRemVal(r.remarque ?? ""); }}
-                              className="truncate text-right text-[11px] text-slate-600 hover:text-rose-600"
-                              title="اضغط للتعديل"
+                              className="rounded-lg border border-slate-200 bg-white px-1.5 py-1 text-[11px]"
                             >
-                              {r.remarque || <span className="text-slate-300">+ ملاحظة</span>}
-                            </button>
-                          )}
-                        </div>
-                      </td>
+                              <option value="">داخلي</option>
+                              {ENVOYER_POUR_DEFAULT.map((o) => <option key={o} value={o}>{o}</option>)}
+                            </select>
+                          </td>
+                        ) : (
+                          <td className="px-2 py-2 align-top">
+                            <select
+                              value={r.serigraphe_id ?? ""}
+                              onChange={(e) => patchLine(r.id, { serigraphe_id: e.target.value || null })}
+                              className="rounded-lg border border-slate-200 bg-white px-1.5 py-1 text-[11px] font-bold text-slate-800"
+                            >
+                              <option value="">—</option>
+                              {serigraphes.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+                            </select>
+                          </td>
+                        )}
 
-                      {/* Video / Photo */}
-                      <td className="whitespace-nowrap px-2 py-2 align-top">
-                        <div className="flex items-center gap-1">
+                        {/* Etat */}
+                        <td className="px-2 py-2 align-top">
                           <select
-                            value={r.photographer_id ?? ""}
-                            onChange={(e) => patchLine(r.id, { photographer_id: e.target.value || null })}
-                            className="rounded-lg border border-slate-200 bg-white px-1 py-1 text-[11px]"
+                            value={r.etat}
+                            onChange={(e) => updateLineEtat(r, e.target.value as Etat)}
+                            className={"rounded-full border px-2 py-1 text-[11px] font-bold outline-none " + ETAT_STYLE[r.etat as Etat]}
                           >
-                            <option value="">—</option>
-                            {photographers.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+                            <option value="en_attente">En attente</option>
+                            <option value="en_cours">En cours</option>
+                            <option value="finie">Finie</option>
+                            <option value="annule">Annulé</option>
                           </select>
-                          {photos.length > 0 && (
+                        </td>
+
+                        {/* Remarque + Montage */}
+                        <td className="max-w-[190px] px-2 py-2 align-top">
+                          <div className="flex items-center gap-1">
                             <button
-                              onClick={() => setPhotoModal(r)}
-                              className="rounded-lg bg-indigo-50 px-1.5 py-1 text-[11px] font-bold text-indigo-700 hover:bg-indigo-100"
-                              title="معاينة الصور"
+                              onClick={() => patchLine(r.id, { montage_state: r.montage_state === "montage" ? null : "montage" })}
+                              className={"shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold " + (r.montage_state === "montage" ? "bg-red-600 text-white" : "bg-slate-100 text-slate-400 hover:text-red-600")}
+                              title="تبديل حالة منطاج"
                             >
-                              📷 {photos.length}
+                              منطاج
                             </button>
-                          )}
-                          <button
-                            onClick={() => triggerPhotoUpload(r.id)}
-                            className="rounded-lg border border-slate-200 bg-white px-1.5 py-1 text-[11px] text-slate-600 hover:border-rose-400 hover:text-rose-600"
-                            title="رفع صورة"
-                          >
-                            +
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
+                            {editRemId === r.id ? (
+                              <input
+                                autoFocus
+                                value={editRemVal}
+                                onChange={(e) => setEditRemVal(e.target.value)}
+                                onBlur={async () => {
+                                  await patchLine(r.id, { remarque: editRemVal.trim() || null });
+                                  setEditRemId(null);
+                                }}
+                                onKeyDown={async (e) => {
+                                  if (e.key === "Enter") {
+                                    await patchLine(r.id, { remarque: editRemVal.trim() || null });
+                                    setEditRemId(null);
+                                  }
+                                }}
+                                className="w-full rounded border border-rose-400 px-1.5 py-0.5 text-[11px]"
+                              />
+                            ) : (
+                              <button
+                                onClick={() => { setEditRemId(r.id); setEditRemVal(r.remarque ?? ""); }}
+                                className="truncate text-right text-[11px] text-slate-600 hover:text-rose-600"
+                                title="اضغط للتعديل"
+                              >
+                                {r.remarque || <span className="text-slate-300">+ ملاحظة</span>}
+                              </button>
+                            )}
+                          </div>
+                        </td>
+
+                        {/* Video / Photo */}
+                        <td className="whitespace-nowrap px-2 py-2 align-top">
+                          <div className="flex items-center gap-1">
+                            <select
+                              value={r.photographer_id ?? ""}
+                              onChange={(e) => patchLine(r.id, { photographer_id: e.target.value || null })}
+                              className="rounded-lg border border-slate-200 bg-white px-1 py-1 text-[11px]"
+                            >
+                              <option value="">—</option>
+                              {photographers.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+                            </select>
+                            {photos.length > 0 && (
+                              <button
+                                onClick={() => setPhotoModal(r)}
+                                className="rounded-lg bg-indigo-50 px-1.5 py-1 text-[11px] font-bold text-indigo-700 hover:bg-indigo-100"
+                                title="معاينة الصور"
+                              >
+                                📷 {photos.length}
+                              </button>
+                            )}
+                            <button
+                              onClick={() => triggerPhotoUpload(r.id)}
+                              className="rounded-lg border border-slate-200 bg-white px-1.5 py-1 text-[11px] text-slate-600 hover:border-rose-400 hover:text-rose-600"
+                              title="رفع صورة"
+                            >
+                              +
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  });
                 })}
               </tbody>
             </table>
           </div>
 
-          {/* عرض البطاقات للهاتف والأجهزة اللوحية */}
-          <div className="space-y-2 lg:hidden">
-            {visibleRows.map((r, idx) => {
-              const ch = r.orders?.channels;
-              const photos = (r.assets ?? []).filter((a: any) => a.kind === "photo" || a.kind === "mockup" || a.kind === "bat");
+          {/* عرض البطاقات للهاتف والأجهزة اللوحية (بطاقة واحدة لكل زبون) */}
+          <div className="space-y-2.5 lg:hidden">
+            {visibleGroups.map((g) => {
+              const ch = g.order?.channels;
+              const isUrgent = g.order?.priority === "urgent";
               return (
-                <div key={r.id} className={"rounded-2xl border border-slate-200 p-3 shadow-sm " + (ETAT_ROW_BG[r.etat as Etat] ?? "bg-white")}>
-                  <div className="flex flex-wrap items-center justify-between gap-1.5">
+                <div key={g.orderId} className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+                  <div className="flex flex-wrap items-center justify-between gap-1.5 border-b border-slate-100 bg-slate-50/70 px-3 py-2">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span className="rounded-full px-2 py-0.5 text-[10px] font-bold text-white" style={{ background: ch?.color ?? "#64748b" }}>
                         {ch?.name}
                       </span>
-                      <span className="text-xs font-extrabold text-slate-900">{r.orders?.customers?.name}</span>
-                      {r.orders?.priority === "urgent" && <span className="rounded bg-red-600 px-1.5 py-0.5 text-[9px] font-bold text-white">Urgent</span>}
-                      {r._carried && <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[9px] font-bold text-amber-800">مُرحَّل</span>}
-                      {r.montage_state === "montage" && <span className="rounded bg-red-100 px-1.5 py-0.5 text-[9px] font-bold text-red-700">منطاج</span>}
+                      <span className="text-xs font-extrabold text-slate-900">{g.order?.customers?.name}</span>
+                      {g.lines.length > 1 && <span className="rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-bold text-slate-700">{g.lines.length} أصناف</span>}
+                      {isUrgent && <span className="rounded bg-red-600 px-1.5 py-0.5 text-[9px] font-bold text-white">Urgent</span>}
+                      {g.carried && <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[9px] font-bold text-amber-800">مُرحَّل</span>}
                     </div>
-                    <span className="font-mono text-[10px] text-slate-400">{r.orders?.date}</span>
-                  </div>
-
-                  <div className="mt-2 flex items-center justify-between gap-2">
-                    <div className="text-sm font-bold text-slate-800">{r.article_text}</div>
-                    <span className="shrink-0 rounded-lg bg-slate-900 px-2 py-0.5 text-xs font-bold text-white">× {r.qty_detail ?? fmtNum(r.quantite)}</span>
-                  </div>
-
-                  {r.remarque && <div className="mt-1 text-xs text-slate-500">📝 {r.remarque}</div>}
-
-                  <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-                    {origin === "serigraphie" && (
-                      <div className="flex gap-1">
-                        <button onClick={() => moveQueue(idx, -1)} className="rounded border border-slate-200 bg-white px-2 py-1 text-xs">▲</button>
-                        <button onClick={() => moveQueue(idx, 1)} className="rounded border border-slate-200 bg-white px-2 py-1 text-xs">▼</button>
-                      </div>
-                    )}
-                    <select
-                      value={r.etat}
-                      onChange={(e) => updateLineEtat(r, e.target.value as Etat)}
-                      className={"rounded-full border px-2.5 py-1 text-xs font-bold " + ETAT_STYLE[r.etat as Etat]}
-                    >
-                      <option value="en_attente">En attente</option>
-                      <option value="en_cours">En cours</option>
-                      <option value="finie">Finie</option>
-                      <option value="annule">Annulé</option>
-                    </select>
-                    <select
-                      value={origin === "serigraphie" ? r.serigraphe_id ?? "" : r.infographe_id ?? ""}
-                      onChange={(e) =>
-                        patchLine(
-                          r.id,
-                          origin === "serigraphie"
-                            ? { serigraphe_id: e.target.value || null }
-                            : { infographe_id: e.target.value || null }
-                        )
-                      }
-                      className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs"
-                    >
-                      <option value="">{origin === "serigraphie" ? "Sérigraphe" : "Infographe"}</option>
-                      {(origin === "serigraphie" ? serigraphes : infographes).map((u) => (
-                        <option key={u.id} value={u.id}>{u.name}</option>
-                      ))}
-                    </select>
-                    {photos.length > 0 && (
-                      <button onClick={() => setPhotoModal(r)} className="rounded-lg bg-indigo-50 px-2 py-1 text-xs font-bold text-indigo-700">
-                        📷 {photos.length}
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono text-[10px] text-slate-400">{g.order?.date}</span>
+                      <button
+                        onClick={() => {
+                          setAppendTarget({
+                            orderId: g.orderId,
+                            customerName: g.order?.customers?.name ?? "",
+                            channelName: ch?.name ?? "",
+                            date: g.order?.date ?? "",
+                          });
+                          setDrawerOpen(true);
+                        }}
+                        className="rounded-lg bg-rose-50 px-2 py-0.5 text-[10px] font-bold text-rose-700"
+                      >
+                        + صنف
                       </button>
-                    )}
-                    <button onClick={() => triggerPhotoUpload(r.id)} className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs text-slate-600">
-                      + صورة
-                    </button>
+                    </div>
+                  </div>
+
+                  <div className="divide-y divide-slate-100">
+                    {g.lines.map((r) => {
+                      const photos = (r.assets ?? []).filter((a: any) => a.kind === "photo" || a.kind === "mockup" || a.kind === "bat");
+                      return (
+                        <div key={r.id} className={"p-3 " + (ETAT_ROW_BG[r.etat as Etat] ?? "")}>
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="text-sm font-bold text-slate-800">{r.article_text}</div>
+                            <span className="shrink-0 rounded-lg bg-slate-900 px-2 py-0.5 text-xs font-bold text-white">× {r.qty_detail ?? fmtNum(r.quantite)}</span>
+                          </div>
+                          {r.remarque && <div className="mt-1 text-xs text-slate-500">📝 {r.remarque}</div>}
+                          <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                            {origin === "serigraphie" && (
+                              <div className="flex gap-1">
+                                <button onClick={() => moveQueue(r.id, -1)} className="rounded border border-slate-200 bg-white px-2 py-1 text-xs">▲</button>
+                                <button onClick={() => moveQueue(r.id, 1)} className="rounded border border-slate-200 bg-white px-2 py-1 text-xs">▼</button>
+                              </div>
+                            )}
+                            <select
+                              value={r.etat}
+                              onChange={(e) => updateLineEtat(r, e.target.value as Etat)}
+                              className={"rounded-full border px-2.5 py-1 text-xs font-bold " + ETAT_STYLE[r.etat as Etat]}
+                            >
+                              <option value="en_attente">En attente</option>
+                              <option value="en_cours">En cours</option>
+                              <option value="finie">Finie</option>
+                              <option value="annule">Annulé</option>
+                            </select>
+                            <select
+                              value={origin === "serigraphie" ? r.serigraphe_id ?? "" : r.infographe_id ?? ""}
+                              onChange={(e) =>
+                                patchLine(
+                                  r.id,
+                                  origin === "serigraphie"
+                                    ? { serigraphe_id: e.target.value || null }
+                                    : { infographe_id: e.target.value || null }
+                                )
+                              }
+                              className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs"
+                            >
+                              <option value="">{origin === "serigraphie" ? "Sérigraphe" : "Infographe"}</option>
+                              {(origin === "serigraphie" ? serigraphes : infographes).map((u) => (
+                                <option key={u.id} value={u.id}>{u.name}</option>
+                              ))}
+                            </select>
+                            {photos.length > 0 && (
+                              <button onClick={() => setPhotoModal(r)} className="rounded-lg bg-indigo-50 px-2 py-1 text-xs font-bold text-indigo-700">
+                                📷 {photos.length}
+                              </button>
+                            )}
+                            <button onClick={() => triggerPhotoUpload(r.id)} className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs text-slate-600">
+                              + صورة
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
               );
             })}
           </div>
 
-          {filtered.length > limitShow && (
+          {groupedOrders.length > limitShow && (
             <div className="mt-4 text-center">
               <button
-                onClick={() => setLimitShow((n) => n + 100)}
+                onClick={() => setLimitShow((n) => n + 60)}
                 className="rounded-xl border border-slate-200 bg-white px-6 py-2 text-xs font-bold text-slate-700 shadow-sm hover:bg-slate-50"
               >
-                عرض المزيد ({visibleRows.length} من {filtered.length})
+                عرض المزيد ({visibleGroups.length} من {groupedOrders.length} زبون)
               </button>
             </div>
           )}
@@ -943,7 +1025,8 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
       <QuickOrderDrawer
         open={drawerOpen}
         origin={origin}
-        onClose={() => setDrawerOpen(false)}
+        appendToOrder={appendTarget}
+        onClose={() => { setDrawerOpen(false); setAppendTarget(null); }}
         onSaved={() => {
           loadRows();
           loadMeta();
