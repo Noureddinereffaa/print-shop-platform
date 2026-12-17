@@ -72,6 +72,8 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
   const [users, setUsers] = useState<any[]>([]);
   const [stockItems, setStockItems] = useState<StockRow[]>([]);
   const [separators, setSeparators] = useState<any[]>([]);
+  const [techOptions, setTechOptions] = useState<string[]>([...TECHNIQUES]);
+  const [envOptions, setEnvOptions] = useState<string[]>(ENVOYER_POUR_DEFAULT);
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState<{ msg: string; type: "ok" | "err" } | null>(null);
 
@@ -106,16 +108,20 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
   };
 
   const loadMeta = useCallback(async () => {
-    const [u, ch, us, st] = await Promise.all([
+    const [u, ch, us, st, stTech, stEnv] = await Promise.all([
       getMe(),
       supabase.from("channels").select("*").eq("active", true).order("name"),
       supabase.from("users").select("id, name, role").eq("active", true).order("name"),
       loadStockWithBalances(),
+      supabase.from("settings").select("value").eq("key", "techniques").maybeSingle(),
+      supabase.from("settings").select("value").eq("key", "envoyer_pour").maybeSingle(),
     ]);
     setMe(u);
     setChannels(ch.data ?? []);
     setUsers(us.data ?? []);
     setStockItems(st);
+    if (stTech.data?.value?.options) setTechOptions(stTech.data.value.options);
+    if (stEnv.data?.value?.options) setEnvOptions(stEnv.data.value.options);
   }, []);
 
   const loadRows = useCallback(async (silent = false) => {
@@ -731,7 +737,7 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
           {origin === "impression" && (
             <select value={fTech} onChange={(e) => setFTech(e.target.value)} className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs">
               <option value="">كل التقنيات</option>
-              {TECHNIQUES.map((t) => <option key={t} value={t}>{t}</option>)}
+              {techOptions.map((t) => <option key={t} value={t}>{t}</option>)}
             </select>
           )}
           <select value={fWorker} onChange={(e) => setFWorker(e.target.value)} className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs">
@@ -1043,7 +1049,7 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
                               }}
                               className={"w-full rounded-md border px-1 py-0.5 text-[10px] font-bold " + (r.technique === "Sérigraphie" ? "border-pink-200 bg-pink-50 text-pink-800" : "border-slate-200 bg-slate-50 text-slate-700")}
                             >
-                              {TECHNIQUES.map((t) => <option key={t} value={t}>{t}</option>)}
+                              {techOptions.map((t) => <option key={t} value={t}>{t}</option>)}
                             </select>
                           </td>
                         )}
@@ -1143,7 +1149,7 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
                               className="w-full rounded-lg border border-slate-200 bg-white px-1 py-1 text-[10px]"
                             >
                               <option value="">داخلي</option>
-                              {ENVOYER_POUR_DEFAULT.map((o) => <option key={o} value={o}>{o}</option>)}
+                              {envOptions.map((o) => <option key={o} value={o}>{o}</option>)}
                             </select>
                           </td>
                         ) : (

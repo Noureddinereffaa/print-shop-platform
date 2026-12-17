@@ -11,6 +11,7 @@ import {
 } from "recharts";
 import { supabase } from "@/lib/supabase";
 import { getMe } from "@/lib/me";
+import AdminPanel from "@/components/AdminPanel";
 import {
   fmtNum,
   loadStockWithBalances,
@@ -79,10 +80,7 @@ export default function DashboardPage() {
 
   // بيانات الإدارة والكتالوج
   const [products, setProducts] = useState<any[]>([]);
-  const [prodSearch, setProdSearch] = useState("");
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
-  const [newChannelName, setNewChannelName] = useState("");
-  const [newChannelColor, setNewChannelColor] = useState("#e11d48");
 
   const flash = (m: string) => {
     setToast(m);
@@ -271,12 +269,6 @@ export default function DashboardPage() {
     flash("تمت إضافة الصنف ✓");
     loadAll();
   };
-
-  const isManager = me?.role === "manager";
-  const filteredProds = useMemo(() => {
-    const q = prodSearch.trim().toLowerCase();
-    return products.filter((p) => !q || `${p.name} ${p.category ?? ""} ${p.default_technique}`.toLowerCase().includes(q));
-  }, [products, prodSearch]);
 
   return (
     <main className="mx-auto max-w-[1440px] px-3 py-4 sm:px-5">
@@ -574,112 +566,16 @@ export default function DashboardPage() {
 
       {/* ================= TAB 3: ADMIN & CATALOG ================= */}
       {tab === "admin" && (
-        <div className="grid gap-4 lg:grid-cols-2">
-          {/* القنوات الـ 11 */}
-          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-            <div className="mb-3 text-sm font-extrabold text-slate-800">القنوات ({channels.length})</div>
-            <div className="mb-3 flex flex-wrap gap-1.5">
-              {channels.map((c) => (
-                <button
-                  key={c.id}
-                  onClick={async () => {
-                    await supabase.from("channels").update({ active: !c.active }).eq("id", c.id);
-                    loadAll();
-                  }}
-                  className={"rounded-full px-3 py-1 text-xs font-bold text-white transition " + (!c.active ? "opacity-40 line-through" : "")}
-                  style={{ background: c.color }}
-                  title="اضغط للتفعيل/التعطيل"
-                >
-                  {c.name}
-                </button>
-              ))}
-            </div>
-            <form
-              onSubmit={async (e) => {
-                e.preventDefault();
-                if (!newChannelName.trim()) return;
-                await supabase.from("channels").insert({ name: newChannelName.trim(), color: newChannelColor, active: true });
-                setNewChannelName("");
-                loadAll();
-              }}
-              className="flex gap-2"
-            >
-              <input value={newChannelName} onChange={(e) => setNewChannelName(e.target.value)} placeholder="اسم قناة جديدة..." className="flex-1 rounded-xl border border-slate-200 px-3 py-1.5 text-xs" />
-              <input type="color" value={newChannelColor} onChange={(e) => setNewChannelColor(e.target.value)} className="h-8 w-10 rounded-lg border border-slate-200" />
-              <button className="rounded-xl bg-rose-600 px-3 py-1.5 text-xs font-bold text-white">إضافة</button>
-            </form>
-          </div>
-
-          {/* الفريق */}
-          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-            <div className="mb-3 text-sm font-extrabold text-slate-800">الطاقم ({users.length})</div>
-            <div className="max-h-56 space-y-1.5 overflow-y-auto">
-              {users.map((u) => (
-                <div key={u.id} className="flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2 text-xs">
-                  <div>
-                    <span className="font-bold text-slate-800">{u.name}</span>
-                    <span className="mr-2 rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700">{u.role}</span>
-                  </div>
-                  <button
-                    onClick={async () => {
-                      await supabase.from("users").update({ active: !u.active }).eq("id", u.id);
-                      loadAll();
-                    }}
-                    className={"rounded-lg px-2 py-0.5 text-[10px] font-bold " + (u.active ? "bg-emerald-100 text-emerald-800" : "bg-slate-200 text-slate-500")}
-                  >
-                    {u.active ? "نشط" : "معطل"}
-                  </button>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* كتالوج المنتجات (202 منتج) */}
-          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-            <div className="mb-2 flex items-center justify-between">
-              <div className="text-sm font-extrabold text-slate-800">كتالوج المنتجات ({filteredProds.length})</div>
-              {!isManager && <span className="text-[10px] text-slate-400">أسعار التكلفة مخفية (للمدير فقط)</span>}
-            </div>
-            <input
-              value={prodSearch}
-              onChange={(e) => setProdSearch(e.target.value)}
-              placeholder="بحث في الـ 202 صنف..."
-              className="mb-2 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs"
-            />
-            <div className="max-h-72 divide-y divide-slate-100 overflow-y-auto">
-              {filteredProds.map((p) => {
-                const a = p.attributes_json ?? {};
-                return (
-                  <div key={p.id} className="flex items-center justify-between py-2 text-xs">
-                    <div>
-                      <div className="font-bold text-slate-800">{p.name}</div>
-                      <div className="text-[10px] text-slate-400">{p.category ?? p.default_technique} • {a.min_qty ? `min ${a.min_qty}` : p.unit}</div>
-                    </div>
-                    {isManager && a.sous_traitant_cost && (
-                      <span className="rounded-lg bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-bold text-slate-700">
-                        {a.sous_traitant_cost} دج
-                      </span>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* سجل التدقيق */}
-          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-            <div className="mb-2 text-sm font-extrabold text-slate-800">سجل التدقيق (Audit Log)</div>
-            <div className="max-h-80 space-y-1.5 overflow-y-auto">
-              {auditLogs.length === 0 && <div className="text-xs text-slate-400">لا توجد تغييرات مسجلة بعد</div>}
-              {auditLogs.map((a) => (
-                <div key={a.id} className="rounded-xl bg-slate-50 px-3 py-2 text-[11px] text-slate-600">
-                  <b>{a.table_name}</b> • {a.field}: <span className="text-slate-400">{a.old_value ?? "—"}</span> ← <b>{a.new_value ?? "—"}</b>
-                  <div className="text-[10px] text-slate-400">{new Date(a.at).toLocaleString("fr-FR")}</div>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
+        <AdminPanel
+          me={me}
+          channels={channels}
+          users={users}
+          stock={stock}
+          products={products}
+          auditLogs={auditLogs}
+          onReload={() => loadAll(true)}
+          onFlash={flash}
+        />
       )}
 
       {/* مودال حركة مخزون */}
