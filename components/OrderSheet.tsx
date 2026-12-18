@@ -3,6 +3,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { getMe } from "@/lib/me";
 import QuickOrderDrawer, { AppendOrderTarget } from "@/components/QuickOrderDrawer";
+import LineDetailsDrawer from "@/components/LineDetailsDrawer";
+import {
+  BomCatalogCache,
+  computeBomRequirements,
+  loadBomCatalogCache,
+  syncAllStockForLineEtat,
+} from "@/lib/bomEngine";
 import {
   Etat,
   ETAT_LABEL,
@@ -90,6 +97,8 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
   // التعديل السريع والمودالات
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [appendTarget, setAppendTarget] = useState<AppendOrderTarget | null>(null);
+  const [detailsTarget, setDetailsTarget] = useState<{ order: any; line: any; allOrderLines: any[] } | null>(null);
+  const [bomCache, setBomCache] = useState<BomCatalogCache | null>(null);
   const [photoModal, setPhotoModal] = useState<any | null>(null);
   const [editRemOrderId, setEditRemOrderId] = useState<string | null>(null);
   const [editRemVal, setEditRemVal] = useState("");
@@ -108,18 +117,20 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
   };
 
   const loadMeta = useCallback(async () => {
-    const [u, ch, us, st, stTech, stEnv] = await Promise.all([
+    const [u, ch, us, st, stTech, stEnv, bom] = await Promise.all([
       getMe(),
       supabase.from("channels").select("*").eq("active", true).order("name"),
       supabase.from("users").select("id, name, role").eq("active", true).order("name"),
       loadStockWithBalances(),
       supabase.from("settings").select("value").eq("key", "techniques").maybeSingle(),
       supabase.from("settings").select("value").eq("key", "envoyer_pour").maybeSingle(),
+      loadBomCatalogCache(),
     ]);
     setMe(u);
     setChannels(ch.data ?? []);
     setUsers(us.data ?? []);
     setStockItems(st);
+    setBomCache(bom);
     if (stTech.data?.value?.options) setTechOptions(stTech.data.value.options);
     if (stEnv.data?.value?.options) setEnvOptions(stEnv.data.value.options);
   }, []);
@@ -127,7 +138,7 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
   const loadRows = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
     const selectStr =
-      "id, order_id, article_text, quantite, qty_detail, technique, attributes, etat, design_state, infographe_id, serigraphe_id, photographer_id, remarque, montage_state, parent_line_id, origin, sort_order, created_at, orders!inner(id, order_no, date, due_date, priority, etat, notes, archived, channel_id, customer_id, commercial_id, created_at, customers(name), channels(id, name, color)), assets(id, kind, file_url), external_jobs(id, destination, sent_date, return_date)";
+      "id, order_id, product_id, bom_version_id, article_text, quantite, qty_detail, technique, attributes, etat, design_state, infographe_id, serigraphe_id, photographer_id, remarque, montage_state, parent_line_id, origin, sort_order, created_at, orders!inner(id, order_no, date, due_date, priority, etat, notes, archived, channel_id, customer_id, commercial_id, created_at, customers(name), channels(id, name, color)), assets(id, kind, file_url), external_jobs(id, destination, sent_date, return_date)";
 
     let combined: any[] = [];
     let carried = 0;
@@ -347,29 +358,70 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
     };
   }, [groupedOrders.length, filtered]);
 
-  // تحديث حالة منتج واحد فقط مع بقائه ظاهراً ضمن طلبات الزبون حتى إتمام الطلب كاملاً
-  const updateLineEtat = async (line: any, newEtat: Etat) => {
-    if (line.etat === newEtat) return;
+  const syncStockForOrderLine = async (line: any, newEtat: Etat) => {
+    if (bomCache) {
+      const { requirements } = computeBomRequirements({
+        cache: bomCache,
+        stockItems,
+        productId: line.product_id,
+        articleText: line.article_text,
+        quantite: Number(line.quantite ?? 0),
+        technique: line.technique ?? (origin === "serigraphie" ? "Sérigraphie" : "Impression"),
+        sacSpecs: line.attributes?.sac,
+        explicitStockItemId: line.attributes?.stock_item_id,
+      });
+      if (requirements.length > 0) {
+        return syncAllStockForLineEtat({
+          line,
+          newEtat,
+          requirements,
+          userId: me?.id ?? null,
+          isManager: me?.role === "manager",
+        });
+      }
+    }
     if (origin === "serigraphie" || line.technique === "Sérigraphie") {
       const matchedBag =
         stockItems.find((s) => s.id === line.attributes?.stock_item_id) ??
         matchStockBag(stockItems, line.article_text, line.attributes?.sac);
       if (matchedBag) {
-        const res = await syncStockForLine({
+        return syncStockForLine({
           line,
           newEtat,
           stockItem: matchedBag,
           userId: me?.id ?? null,
           isManager: me?.role === "manager",
         });
-        if (!res.ok) {
-          notifyToast(res.warning ?? "رصيد المخزون غير كافٍ", "err");
-          return;
-        }
-        if (res.warning) notifyToast(res.warning, "err");
-        loadMeta();
       }
     }
+    return { ok: true } as { ok: boolean; warning?: string };
+  };
+
+  const triggerFinishedPush = (line: any) => {
+    if (!line.photographer_id) return;
+    fetch("/api/push/send", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        userId: line.photographer_id,
+        title: `جاهز للتصوير: ${line.orders?.customers?.name ?? ""}`,
+        body: `${line.article_text} (×${line.qty_detail ?? line.quantite}) أصبح Finie`,
+        link: origin === "serigraphie" ? "/serigraphie" : "/impression",
+      }),
+    }).catch(() => {});
+  };
+
+  // تحديث حالة منتج واحد فقط مع بقائه ظاهراً ضمن طلبات الزبون حتى إتمام الطلب كاملاً
+  const updateLineEtat = async (line: any, newEtat: Etat) => {
+    if (line.etat === newEtat) return;
+    const stockRes = await syncStockForOrderLine(line, newEtat);
+    if (!stockRes.ok) {
+      notifyToast(stockRes.warning ?? "رصيد المخزون غير كافٍ", "err");
+      return;
+    }
+    if (stockRes.warning) notifyToast(stockRes.warning, "err");
+    if (newEtat === "en_cours" || newEtat === "annule" || newEtat === "finie") loadMeta();
+
     const { error } = await supabase.from("order_lines").update({ etat: newEtat }).eq("id", line.id);
     if (error) {
       notifyToast(error.message, "err");
@@ -384,6 +436,7 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
       await supabase.from("tasks").update({ status: "started", started_at: new Date().toISOString() }).eq("order_line_id", line.id).eq("status", "open");
     } else if (newEtat === "finie") {
       await supabase.from("tasks").update({ status: "done", finished_at: new Date().toISOString() }).eq("order_line_id", line.id).neq("status", "done");
+      triggerFinishedPush(line);
     }
     setRows((prev) =>
       prev.map((x) => {
@@ -399,30 +452,19 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
   const completeWholeOrder = async (group: (typeof groupedOrders)[number]) => {
     for (const line of group.lines) {
       if (line.etat === "annule" || line.etat === "finie") continue;
-      if (origin === "serigraphie" || line.technique === "Sérigraphie") {
-        const matchedBag =
-          stockItems.find((s) => s.id === line.attributes?.stock_item_id) ??
-          matchStockBag(stockItems, line.article_text, line.attributes?.sac);
-        if (matchedBag) {
-          const res = await syncStockForLine({
-            line,
-            newEtat: "finie",
-            stockItem: matchedBag,
-            userId: me?.id ?? null,
-            isManager: me?.role === "manager",
-          });
-          if (!res.ok) {
-            notifyToast(res.warning ?? "رصيد المخزون غير كافٍ", "err");
-            return;
-          }
-          if (res.warning) notifyToast(res.warning, "err");
-        }
+      const res = await syncStockForOrderLine(line, "finie");
+      if (!res.ok) {
+        notifyToast(res.warning ?? "رصيد المخزون غير كافٍ", "err");
+        return;
       }
+      if (res.warning) notifyToast(res.warning, "err");
     }
-    const toFinishIds = group.lines.filter((l) => l.etat !== "annule" && l.etat !== "finie").map((l) => l.id);
+    const toFinish = group.lines.filter((l) => l.etat !== "annule" && l.etat !== "finie");
+    const toFinishIds = toFinish.map((l) => l.id);
     if (toFinishIds.length > 0) {
       await supabase.from("order_lines").update({ etat: "finie" }).in("id", toFinishIds);
       await supabase.from("tasks").update({ status: "done", finished_at: new Date().toISOString() }).in("order_line_id", toFinishIds).neq("status", "done");
+      toFinish.forEach(triggerFinishedPush);
     }
     const { error } = await supabase.from("orders").update({ etat: "finie" }).eq("id", group.orderId);
     if (error) {
@@ -580,18 +622,19 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
     const path = `${lineId}/${Date.now()}-${file.name.replace(/\s+/g, "_")}`;
     const { error: upErr } = await supabase.storage.from("assets").upload(path, file, { upsert: true });
     if (upErr) {
-      notifyToast("فشل رفع الصورة: " + upErr.message, "err");
+      notifyToast("فشل رفع المرفق: " + upErr.message, "err");
       return;
     }
     const { data: pub } = supabase.storage.from("assets").getPublicUrl(path);
+    const kind = file.type.startsWith("video/") ? "video" : file.type === "application/pdf" ? "bat" : "photo";
     await supabase.from("assets").insert({
       order_line_id: lineId,
-      kind: "photo",
+      kind,
       file_url: pub.publicUrl,
       uploaded_by: me?.id ?? null,
     });
     e.target.value = "";
-    notifyToast("تم رفع الصورة بنجاح ✓");
+    notifyToast("تم رفع المرفق بنجاح ✓");
     loadRows(true);
   };
 
@@ -624,7 +667,7 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
 
   return (
     <main className="w-full px-2 py-3 sm:px-4">
-      <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={handlePhotoFile} />
+      <input ref={fileRef} type="file" accept="image/*,video/*,application/pdf" className="hidden" onChange={handlePhotoFile} />
 
       {toast && (
         <div
@@ -866,13 +909,26 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
 
                   return g.lines.map((r, lineIdx) => {
                     const isFirst = lineIdx === 0;
-                    const photos = (r.assets ?? []).filter((a: any) => a.kind === "photo" || a.kind === "mockup" || a.kind === "bat");
+                    const photos = (r.assets ?? []).filter((a: any) => ["photo", "mockup", "bat", "video"].includes(a.kind));
                     const envDest = r.external_jobs?.[0]?.destination ?? r.attributes?.envoyer_pour ?? "";
                     const matchedBag =
                       origin === "serigraphie"
                         ? stockItems.find((s) => s.id === r.attributes?.stock_item_id) ??
                           matchStockBag(stockItems, r.article_text, r.attributes?.sac)
                         : null;
+                    const bomReqs =
+                      bomCache && r.etat !== "finie" && r.etat !== "annule"
+                        ? computeBomRequirements({
+                            cache: bomCache,
+                            stockItems,
+                            productId: r.product_id,
+                            articleText: r.article_text,
+                            quantite: Number(r.quantite ?? 0),
+                            technique: r.technique ?? (origin === "serigraphie" ? "Sérigraphie" : "Impression"),
+                            sacSpecs: r.attributes?.sac,
+                            explicitStockItemId: r.attributes?.stock_item_id,
+                          }).requirements
+                        : [];
 
                     return (
                       <tr
@@ -1082,18 +1138,38 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
                               {r.article_text}
                             </div>
                           )}
-                          {origin === "serigraphie" && matchedBag && r.etat !== "finie" && r.etat !== "annule" && (
-                            <div
-                              className={
-                                "mt-1 inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[9px] font-bold " +
-                                (matchedBag.on_hand >= Number(r.quantite)
-                                  ? "bg-emerald-50 text-emerald-700"
-                                  : "bg-red-100 text-red-700")
-                              }
-                            >
-                              <span>{matchedBag.name}:</span>
-                              <span>{fmtNum(matchedBag.on_hand)} متاح</span>
+                          {bomReqs.length > 0 ? (
+                            <div className="mt-1 flex flex-wrap gap-1">
+                              {bomReqs.slice(0, 3).map((b) => {
+                                const low = b.on_hand < b.need || b.shortage > 0;
+                                return (
+                                  <span
+                                    key={b.stock_item_id}
+                                    className={
+                                      "inline-flex items-center gap-0.5 rounded px-1 py-0.5 text-[9px] font-bold " +
+                                      (low ? "bg-red-100 text-red-700" : "bg-emerald-50 text-emerald-700")
+                                    }
+                                    title={`${b.stock_item_name}: مطلوب ${fmtNum(b.need)} ${b.unit} • متوفر ${fmtNum(b.on_hand)}`}
+                                  >
+                                    {b.stock_item_name.split("(")[0].trim()}: {fmtNum(b.need)}/{fmtNum(b.on_hand)}
+                                  </span>
+                                );
+                              })}
                             </div>
+                          ) : (
+                            origin === "serigraphie" && matchedBag && r.etat !== "finie" && r.etat !== "annule" && (
+                              <div
+                                className={
+                                  "mt-1 inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[9px] font-bold " +
+                                  (matchedBag.on_hand >= Number(r.quantite)
+                                    ? "bg-emerald-50 text-emerald-700"
+                                    : "bg-red-100 text-red-700")
+                                }
+                              >
+                                <span>{matchedBag.name}:</span>
+                                <span>{fmtNum(matchedBag.on_hand)} متاح</span>
+                              </div>
+                            )
                           )}
                         </td>
 
@@ -1243,9 +1319,16 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
                             <button
                               onClick={() => triggerPhotoUpload(r.id)}
                               className="shrink-0 rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] font-bold text-slate-600 hover:border-rose-400 hover:text-rose-600"
-                              title="رفع صورة"
+                              title="رفع صورة / فيديو / PDF"
                             >
                               +
+                            </button>
+                            <button
+                              onClick={() => setDetailsTarget({ order: g.order, line: r, allOrderLines: g.lines })}
+                              className="shrink-0 rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-bold text-slate-600 hover:border-slate-900 hover:bg-slate-900 hover:text-white"
+                              title="تفاصيل وسجل وتعديل متقدم"
+                            >
+                              ⓘ
                             </button>
                           </div>
                         </td>
@@ -1335,7 +1418,7 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
 
                   <div className="divide-y divide-slate-100">
                     {g.lines.map((r) => {
-                      const photos = (r.assets ?? []).filter((a: any) => a.kind === "photo" || a.kind === "mockup" || a.kind === "bat");
+                      const photos = (r.assets ?? []).filter((a: any) => ["photo", "mockup", "bat", "video"].includes(a.kind));
                       return (
                         <div key={r.id} className={"px-3 py-2 " + (ETAT_ROW_BG[r.etat as Etat] ?? "")}>
                           <div className="flex items-center justify-between gap-2">
@@ -1373,7 +1456,13 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
                               </button>
                             )}
                             <button onClick={() => triggerPhotoUpload(r.id)} className="rounded-lg border border-slate-200 bg-white px-2 py-0.5 text-[11px] text-slate-600">
-                              + صورة
+                              + مرفق
+                            </button>
+                            <button
+                              onClick={() => setDetailsTarget({ order: g.order, line: r, allOrderLines: g.lines })}
+                              className="rounded-lg border border-slate-200 bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-700"
+                            >
+                              ⓘ تفاصيل
                             </button>
                           </div>
                         </div>
@@ -1415,11 +1504,32 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
               </div>
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
-              {(photoModal.assets ?? []).map((a: any) => (
-                <a key={a.id} href={a.file_url} target="_blank" rel="noreferrer" className="block overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
-                  <img src={a.file_url} alt="مرفق الطلب" className="h-56 w-full object-contain" />
-                </a>
-              ))}
+              {(photoModal.assets ?? []).map((a: any) => {
+                const isVideo = a.kind === "video" || /\.(mp4|webm|mov)$/i.test(a.file_url);
+                const isPdf = a.kind === "bat" && /\.pdf$/i.test(a.file_url);
+                return (
+                  <div key={a.id} className="overflow-hidden rounded-xl border border-slate-200 bg-slate-50 p-1.5">
+                    {isVideo ? (
+                      <video src={a.file_url} controls className="h-56 w-full rounded-lg bg-black object-contain" />
+                    ) : isPdf ? (
+                      <a href={a.file_url} target="_blank" rel="noreferrer" className="flex h-56 flex-col items-center justify-center gap-2 text-xs font-bold text-rose-700 hover:underline">
+                        <span className="text-3xl">📄</span>
+                        <span>فتح ملف BAT / PDF</span>
+                      </a>
+                    ) : (
+                      <a href={a.file_url} target="_blank" rel="noreferrer" className="block">
+                        <img src={a.file_url} alt="مرفق الطلب" className="h-56 w-full object-contain" />
+                      </a>
+                    )}
+                    <div className="mt-1 flex items-center justify-between px-1 text-[10px] text-slate-500">
+                      <span className="font-mono uppercase">{a.kind}</span>
+                      <a href={a.file_url} target="_blank" rel="noreferrer" className="font-bold text-indigo-600 hover:underline">
+                        فتح ↗
+                      </a>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </div>
         </div>
@@ -1435,6 +1545,20 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
           loadMeta();
           notifyToast("تم حفظ الطلب بنجاح ✓");
         }}
+      />
+
+      <LineDetailsDrawer
+        target={detailsTarget}
+        me={me}
+        channels={channels}
+        stockItems={stockItems}
+        bomCache={bomCache}
+        onClose={() => setDetailsTarget(null)}
+        onChanged={() => {
+          loadRows(true);
+          loadMeta();
+        }}
+        onToast={notifyToast}
       />
     </main>
   );

@@ -450,18 +450,29 @@ export default function DashboardPage() {
                 className="min-w-[240px] rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs outline-none focus:border-rose-400 focus:bg-white"
               />
               <div className="flex flex-wrap gap-1">
-                {["all", ...SAC_FAMILIES, "encre", "papier", "media"].map((fam) => (
-                  <button
-                    key={fam}
-                    onClick={() => setStockFamily(fam)}
-                    className={
-                      "rounded-lg px-2.5 py-1 text-[11px] font-bold " +
-                      (stockFamily === fam ? "bg-rose-600 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200")
-                    }
-                  >
-                    {fam === "all" ? "الكل" : fam}
-                  </button>
-                ))}
+                {["all", ...SAC_FAMILIES, "encre", "papier", "media", "support", "consommable", "outil"].map((fam) => {
+                  const labels: Record<string, string> = {
+                    all: "الكل",
+                    encre: "أحبار",
+                    papier: "ورق وظروف",
+                    media: "أفلام/رولات",
+                    support: "دعامات وهياكل",
+                    consommable: "مواد مستهلكة",
+                    outil: "أدوات الورشة",
+                  };
+                  return (
+                    <button
+                      key={fam}
+                      onClick={() => setStockFamily(fam)}
+                      className={
+                        "rounded-lg px-2.5 py-1 text-[11px] font-bold " +
+                        (stockFamily === fam ? "bg-rose-600 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200")
+                      }
+                    >
+                      {labels[fam] ?? fam}
+                    </button>
+                  );
+                })}
               </div>
             </div>
             <button

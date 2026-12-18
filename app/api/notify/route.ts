@@ -2,16 +2,19 @@
 // المتغيرات في Coolify: WHATSAPP_PROVIDER=ultramsg | WHATSAPP_INSTANCE | WHATSAPP_TOKEN
 // يُستدعى: POST /api/notify { "to": "213xxxxxxxxx", "body": "..." }
 import { NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
+import { getServiceSupabase, isAuthorizedNotifyRequest } from "@/lib/pushServer";
+
+export const dynamic = "force-dynamic";
 
 export async function POST(req: Request) {
   try {
+    if (!isAuthorizedNotifyRequest(req)) {
+      return NextResponse.json({ error: "غير مصرح" }, { status: 401 });
+    }
     const { to, body } = await req.json();
     if (!to || !body) return NextResponse.json({ error: "to و body مطلوبان" }, { status: 400 });
 
-    const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
-    const key = process.env.SUPABASE_SECRET_KEY ?? process.env.SUPABASE_SERVICE_ROLE_KEY!;
-    const db = createClient(url, key);
+    const db = getServiceSupabase();
     const { data: cfg } = await db.from("settings").select("value").eq("key", "notify").maybeSingle();
     const phones: string[] = cfg?.value?.whatsapp_phones ?? [];
 

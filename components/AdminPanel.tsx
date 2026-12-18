@@ -687,6 +687,21 @@ export default function AdminPanel({
               >
                 اختبار إرسال واتساب
               </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const res = await fetch("/api/cron/reminders", { method: "POST" });
+                  const data = await res.json();
+                  onFlash(
+                    data.error
+                      ? `خطأ التذكيرات: ${data.error}`
+                      : `تذكير الصور (>24س): ${data.photoRemindersSent} • أصناف ناقصة: ${data.lowStockCount}`
+                  );
+                }}
+                className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-800 hover:bg-amber-100"
+              >
+                تشغيل فحص التذكيرات (24 ساعة + المخزون)
+              </button>
             </div>
           </div>
 

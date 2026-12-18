@@ -20,6 +20,17 @@ const ROLE_AR: Record<string, string> = {
   storekeeper: "مخزن",
 };
 
+const VAPID_PUBLIC = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? "";
+
+function urlBase64ToUint8Array(base64String: string) {
+  const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
+  const rawData = window.atob(base64);
+  const outputArray = new Uint8Array(rawData.length);
+  for (let i = 0; i < rawData.length; ++i) outputArray[i] = rawData.charCodeAt(i);
+  return outputArray;
+}
+
 export default function NavBar() {
   const path = usePathname();
   const router = useRouter();
@@ -27,6 +38,8 @@ export default function NavBar() {
   const [users, setUsers] = useState<any[]>([]);
   const [notifs, setNotifs] = useState<any[]>([]);
   const [showNotifs, setShowNotifs] = useState(false);
+  const [pushStatus, setPushStatus] = useState<"checking" | "insecure" | "unsupported" | "ready" | "subscribed" | "denied">("checking");
+  const [pushBusy, setPushBusy] = useState(false);
   const notifRef = useRef<HTMLDivElement>(null);
 
   const loadUserAndNotifs = useCallback(async () => {
@@ -70,6 +83,77 @@ export default function NavBar() {
     document.addEventListener("mousedown", h);
     return () => document.removeEventListener("mousedown", h);
   }, []);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (!window.isSecureContext) {
+      setPushStatus("insecure");
+      return;
+    }
+    if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) {
+      setPushStatus("unsupported");
+      return;
+    }
+    if (Notification.permission === "denied") {
+      setPushStatus("denied");
+      return;
+    }
+    navigator.serviceWorker
+      .register("/sw.js")
+      .then((reg) => reg.pushManager.getSubscription())
+      .then((sub) => {
+        setPushStatus(sub ? "subscribed" : "ready");
+      })
+      .catch(() => setPushStatus("unsupported"));
+  }, [me?.id]);
+
+  const enablePushNotifications = async () => {
+    if (!me?.id || !VAPID_PUBLIC) return;
+    setPushBusy(true);
+    try {
+      const perm = await Notification.requestPermission();
+      if (perm !== "granted") {
+        setPushStatus("denied");
+        return;
+      }
+      const reg = await navigator.serviceWorker.ready;
+      let sub = await reg.pushManager.getSubscription();
+      if (!sub) {
+        sub = await reg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC),
+        });
+      }
+      await fetch("/api/push/subscribe", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ userId: me.id, subscription: sub.toJSON() }),
+      });
+      setPushStatus("subscribed");
+    } finally {
+      setPushBusy(false);
+    }
+  };
+
+  const sendTestPush = async () => {
+    if (!me?.id) return;
+    setPushBusy(true);
+    try {
+      await fetch("/api/push/send", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          userId: me.id,
+          title: "اختبار تنبيهات المطبعة",
+          body: `مرحباً ${me.name}، إشعارات الموبايل تعمل بنجاح ✓`,
+          link: path || "/impression",
+        }),
+      });
+      loadUserAndNotifs();
+    } finally {
+      setPushBusy(false);
+    }
+  };
 
   const unreadCount = notifs.filter((n) => !n.read_at).length;
 
@@ -150,6 +234,36 @@ export default function NavBar() {
                     <button onClick={markAllRead} className="text-[11px] font-semibold text-rose-600 hover:underline">
                       تعليم الكل كمقروء
                     </button>
+                  )}
+                </div>
+                <div className="border-b border-slate-100 bg-slate-50/80 px-3 py-2 text-[11px]">
+                  {pushStatus === "subscribed" ? (
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-bold text-emerald-700">✓ تنبيهات الموبايل مفعّلة</span>
+                      <button
+                        type="button"
+                        disabled={pushBusy}
+                        onClick={sendTestPush}
+                        className="rounded-lg bg-slate-900 px-2 py-0.5 text-[10px] font-bold text-white disabled:opacity-50"
+                      >
+                        تجربة 🔔
+                      </button>
+                    </div>
+                  ) : pushStatus === "ready" ? (
+                    <button
+                      type="button"
+                      disabled={pushBusy || !VAPID_PUBLIC}
+                      onClick={enablePushNotifications}
+                      className="w-full rounded-xl bg-rose-600 px-3 py-1.5 font-bold text-white hover:bg-rose-700 disabled:opacity-50"
+                    >
+                      {pushBusy ? "جاري التفعيل..." : "تفعيل تنبيهات الموبايل 🔔"}
+                    </button>
+                  ) : pushStatus === "insecure" ? (
+                    <div className="text-amber-700">تنبيهات Web Push تتطلب رابط HTTPS آمن (أو localhost).</div>
+                  ) : pushStatus === "denied" ? (
+                    <div className="text-rose-700">تم حظر الإشعارات في المتصفح — فعّلها من إعدادات الموقع.</div>
+                  ) : (
+                    <div className="text-slate-500">حالة التنبيهات: {pushStatus === "checking" ? "جاري الفحص..." : "غير مدعومة على هذا المتصفح"}</div>
                   )}
                 </div>
                 <div className="max-h-72 overflow-y-auto divide-y divide-slate-100">

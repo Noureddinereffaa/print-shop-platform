@@ -18,6 +18,13 @@ import {
   StockRow,
   fmtNum,
 } from "@/lib/shop";
+import {
+  BomCatalogCache,
+  computeBomRequirements,
+  loadBomCatalogCache,
+  reserveBomForLine,
+  syncAllStockForLineEtat,
+} from "@/lib/bomEngine";
 
 export interface AppendOrderTarget {
   orderId: string;
@@ -80,6 +87,7 @@ export default function QuickOrderDrawer({
   const [envOptions, setEnvOptions] = useState<string[]>(ENVOYER_POUR_DEFAULT);
   const [techOptions, setTechOptions] = useState<string[]>([...TECHNIQUES]);
   const [stockItems, setStockItems] = useState<StockRow[]>([]);
+  const [bomCache, setBomCache] = useState<BomCatalogCache | null>(null);
   const [cats, setCats] = useState<{ name: string; count: number }[]>([]);
   const [catOpen, setCatOpen] = useState<{ idx: number; cat: string } | null>(null);
   const [catItems, setCatItems] = useState<any[]>([]);
@@ -117,7 +125,7 @@ export default function QuickOrderDrawer({
     setSavedBanner("");
 
     (async () => {
-      const [u, ch, us, stEnv, stTech, prods, stItems] = await Promise.all([
+      const [u, ch, us, stEnv, stTech, prods, stItems, bCache] = await Promise.all([
         getMe(),
         supabase.from("channels").select("*").eq("active", true).order("name"),
         supabase.from("users").select("id, name, role").eq("active", true).order("name"),
@@ -125,7 +133,9 @@ export default function QuickOrderDrawer({
         supabase.from("settings").select("value").eq("key", "techniques").maybeSingle(),
         supabase.from("products").select("category"),
         loadStockWithBalances(),
+        loadBomCatalogCache(),
       ]);
+      setBomCache(bCache);
       setMe(u);
       const chList = ch.data ?? [];
       setChannels(chList);
@@ -277,17 +287,32 @@ export default function QuickOrderDrawer({
             }
           : null;
         const matchedBag = isSer ? matchStockBag(stockItems, l.article_text, sacObj) : null;
+        const bomRes = bomCache
+          ? computeBomRequirements({
+              cache: bomCache,
+              stockItems,
+              productId: l.product_id,
+              articleText: l.article_text,
+              quantite: qty,
+              technique: l.technique,
+              sacSpecs: sacObj,
+              explicitStockItemId: matchedBag?.id ?? null,
+              nbCouleurs: l.sac_nb_colors,
+            })
+          : { bomVersionId: null, requirements: [] };
 
         const baseAttrs: any = {};
         if (l.external_to) baseAttrs.envoyer_pour = l.external_to;
         if (sacObj) baseAttrs.sac = sacObj;
         if (matchedBag) baseAttrs.stock_item_id = matchedBag.id;
+        if (bomRes.requirements.length > 0) baseAttrs.stock_reserved = true;
 
         const { data: primaryLine, error: le } = await supabase
           .from("order_lines")
           .insert({
             order_id: targetOrderId,
             product_id: l.product_id,
+            bom_version_id: bomRes.bomVersionId,
             article_text: l.article_text.trim(),
             quantite: qty,
             qty_detail: detail,
@@ -300,9 +325,9 @@ export default function QuickOrderDrawer({
             design_state: infographeId ? "wip" : "none",
             montage_state: montage ? "montage" : null,
             remarque: orderRemarque.trim() || null,
-            attributes: { ...baseAttrs, ...(origin === "serigraphie" && matchedBag ? { stock_reserved: true } : {}) },
+            attributes: baseAttrs,
           })
-          .select("id")
+          .select("*")
           .single();
         if (le) throw le;
 
@@ -314,7 +339,7 @@ export default function QuickOrderDrawer({
           });
         }
 
-        let reserveTargetLineId = primaryLine.id;
+        let targetLine = primaryLine;
         if (origin === "impression" && l.technique === "Sérigraphie") {
           const { data: linkedSer, error: se } = await supabase
             .from("order_lines")
@@ -322,6 +347,7 @@ export default function QuickOrderDrawer({
               order_id: targetOrderId,
               parent_line_id: primaryLine.id,
               product_id: l.product_id,
+              bom_version_id: bomRes.bomVersionId,
               article_text: l.article_text.trim(),
               quantite: qty,
               qty_detail: detail,
@@ -334,23 +360,31 @@ export default function QuickOrderDrawer({
               design_state: infographeId ? "wip" : "none",
               montage_state: montage ? "montage" : null,
               remarque: orderRemarque.trim() || null,
-              attributes: { ...baseAttrs, ...(matchedBag ? { stock_reserved: true } : {}) },
+              attributes: baseAttrs,
             })
-            .select("id")
+            .select("*")
             .single();
           if (se) throw se;
-          reserveTargetLineId = linkedSer.id;
+          targetLine = linkedSer;
         }
 
-        if (isSer && matchedBag && qty > 0) {
-          await supabase.from("stock_moves").insert({
-            item_id: matchedBag.id,
-            direction: "adjust",
-            qty,
-            reason: `RESERVE: ${effectiveCustomer} — ${l.article_text.trim()} (line:${reserveTargetLineId})`,
-            order_line_id: reserveTargetLineId,
-            user_id: me?.id ?? null,
+        if (bomRes.requirements.length > 0 && qty > 0) {
+          await reserveBomForLine({
+            lineId: targetLine.id,
+            customerName: effectiveCustomer,
+            articleText: l.article_text.trim(),
+            requirements: bomRes.requirements,
+            userId: me?.id ?? null,
           });
+          if (orderEtat === "en_cours") {
+            await syncAllStockForLineEtat({
+              line: targetLine,
+              newEtat: "en_cours",
+              requirements: bomRes.requirements,
+              userId: me?.id ?? null,
+              isManager,
+            });
+          }
         }
       }
 
@@ -701,6 +735,39 @@ export default function QuickOrderDrawer({
                       )}
                     </div>
                   )}
+
+                  {/* معاينة استهلاك المواد التلقائي BOM قبل الحفظ */}
+                  {bomCache && l.article_text.trim().length > 0 && (() => {
+                    const prevBom = computeBomRequirements({
+                      cache: bomCache,
+                      stockItems,
+                      productId: l.product_id,
+                      articleText: l.article_text,
+                      quantite: qty,
+                      technique: l.technique,
+                      sacSpecs: isSer ? { family: l.sac_family || null, dimension: l.sac_dim || null, color: l.sac_color || null } : null,
+                      explicitStockItemId: matchedBag?.id ?? null,
+                      nbCouleurs: l.sac_nb_colors,
+                    });
+                    if (!prevBom.requirements.length) return null;
+                    return (
+                      <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-indigo-100 bg-indigo-50/60 px-2 py-1 text-[10px]">
+                        <span className="font-bold text-indigo-800">🧪 استهلاك BOM المتوقع:</span>
+                        {prevBom.requirements.map((req) => (
+                          <span
+                            key={req.stock_item_id}
+                            className={
+                              "rounded px-1.5 py-0.5 font-bold " +
+                              (req.shortage > 0 ? "bg-rose-100 text-rose-800" : "bg-white text-slate-700")
+                            }
+                          >
+                            {req.stock_item_name}: {fmtNum(req.need)} {req.unit}
+                            {req.shortage > 0 ? ` (نقص ${fmtNum(req.shortage)})` : ` (متاح ${fmtNum(req.available)})`}
+                          </span>
+                        ))}
+                      </div>
+                    );
+                  })()}
                 </div>
               );
             })}
