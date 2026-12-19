@@ -397,18 +397,31 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
     return { ok: true } as { ok: boolean; warning?: string };
   };
 
-  const triggerFinishedPush = (line: any) => {
-    if (!line.photographer_id) return;
+  const pushToUsers = (userIds: string[], title: string, body: string, tag?: string) => {
+    const clean = Array.from(new Set(userIds.filter(Boolean)));
+    if (clean.length === 0) return;
     fetch("/api/push/send", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        userId: line.photographer_id,
-        title: `جاهز للتصوير: ${line.orders?.customers?.name ?? ""}`,
-        body: `${line.article_text} (×${line.qty_detail ?? line.quantite}) أصبح Finie`,
+        userIds: clean,
+        title,
+        body,
         link: origin === "serigraphie" ? "/serigraphie" : "/impression",
+        tag,
       }),
     }).catch(() => {});
+  };
+
+  const triggerFinishedPush = (line: any) => {
+    const recipients = [line.photographer_id, line.orders?.commercial_id].filter(Boolean);
+    if (recipients.length === 0) return;
+    pushToUsers(
+      recipients,
+      `جاهز (Finie): ${line.orders?.customers?.name ?? ""}`,
+      `${line.article_text} (×${line.qty_detail ?? line.quantite}) أصبح Finie`,
+      `finie-${line.id}`
+    );
   };
 
   // تحديث حالة منتج واحد فقط مع بقائه ظاهراً ضمن طلبات الزبون حتى إتمام الطلب كاملاً
@@ -513,6 +526,12 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
         type: "design",
         status: "open",
       });
+      pushToUsers(
+        [infId],
+        `مهمة تصميم جديدة: ${group.order?.customers?.name ?? ""}`,
+        `${group.lines.length} صنف — ${group.lines[0].article_text}`,
+        `assign-design-${group.orderId}`
+      );
     }
     setRows((prev) => prev.map((x) => (x.order_id === group.orderId ? { ...x, ...patch } : x)));
     notifyToast(infId ? `تم تعيين المصمم: ${userMap.get(infId)?.name}` : "تم إلغاء تعيين المصمم");
@@ -1232,7 +1251,18 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
                           <td className="px-1 py-1.5 align-top">
                             <select
                               value={r.serigraphe_id ?? ""}
-                              onChange={(e) => patchLine(r.id, { serigraphe_id: e.target.value || null })}
+                              onChange={async (e) => {
+                                const uid = e.target.value || null;
+                                await patchLine(r.id, { serigraphe_id: uid });
+                                if (uid) {
+                                  pushToUsers(
+                                    [uid],
+                                    `تعيين سيريغرافي: ${g.order?.customers?.name ?? ""}`,
+                                    `${r.article_text} (×${r.qty_detail ?? r.quantite})`,
+                                    `assign-ser-${r.id}`
+                                  );
+                                }
+                              }}
                               className="w-full rounded-lg border border-slate-200 bg-white px-1 py-1 text-[10px] font-bold text-slate-800"
                             >
                               <option value="">—</option>
@@ -1301,7 +1331,18 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
                           <div className="flex items-center gap-0.5">
                             <select
                               value={r.photographer_id ?? ""}
-                              onChange={(e) => patchLine(r.id, { photographer_id: e.target.value || null })}
+                              onChange={async (e) => {
+                                const uid = e.target.value || null;
+                                await patchLine(r.id, { photographer_id: uid });
+                                if (uid) {
+                                  pushToUsers(
+                                    [uid],
+                                    `مهمة تصوير: ${g.order?.customers?.name ?? ""}`,
+                                    `${r.article_text} (×${r.qty_detail ?? r.quantite})`,
+                                    `assign-photo-${r.id}`
+                                  );
+                                }
+                              }}
                               className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-1 py-1 text-[10px]"
                             >
                               <option value="">—</option>

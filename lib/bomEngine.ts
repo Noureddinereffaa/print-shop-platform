@@ -9,6 +9,7 @@ export interface BomRequirement {
   need: number;
   on_hand: number;
   available: number;
+  min_qty: number;
   shortage: number;
   source: "bom" | "bag";
 }
@@ -106,6 +107,7 @@ export function computeBomRequirements({
       need: totalNeed,
       on_hand: item.on_hand,
       available: item.available,
+      min_qty: Number(item.min_qty ?? 0),
       shortage: Math.max(0, totalNeed - item.available),
       source,
     });
@@ -195,7 +197,7 @@ export async function syncAllStockForLineEtat({
   const wasDeducted = Boolean(attrs.stock_deducted);
   const warnings: string[] = [];
 
-  if (newEtat === "en_cours" && !wasDeducted) {
+  if ((newEtat === "en_cours" || newEtat === "finie") && !wasDeducted) {
     // التحقق من توفر جميع الخامات قبل الخصم
     const lacking = requirements.filter((r) => r.on_hand < r.need);
     if (lacking.length > 0 && !isManager) {
@@ -233,12 +235,39 @@ export async function syncAllStockForLineEtat({
       );
       if (error) return { ok: false, warning: error.message };
       attrs.stock_deducted = true;
+
+      // تنبيه المديرين تلقائياً إذا نزل أحد الأصناف المخصومة تحت الحد الأدنى
+      const newlyLow = toDeduct.filter((r) => r.on_hand - r.need <= r.min_qty && r.min_qty > 0);
+      if (newlyLow.length > 0 && typeof fetch !== "undefined") {
+        supabase
+          .from("users")
+          .select("id")
+          .eq("role", "manager")
+          .eq("active", true)
+          .then(({ data: mgrs }) => {
+            const ids = (mgrs ?? []).map((m: any) => m.id);
+            if (ids.length === 0) return;
+            fetch("/api/push/send", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                userIds: ids,
+                title: `تنبيه نقص مخزون (${newlyLow.length})`,
+                body: newlyLow.map((x) => `${x.stock_item_name}: المتبقي ~${fmtNum(Math.max(0, x.on_hand - x.need))}`).join(" • "),
+                link: "/dashboard",
+                tag: "stock-low-live",
+              }),
+            }).catch(() => {});
+          });
+      }
     }
     if (lacking.length > 0) {
       warnings.push(`تجاوز مدير للنقص في: ${lacking.map((x) => x.stock_item_name).join("، ")}`);
     }
     await supabase.from("order_lines").update({ attributes: attrs }).eq("id", line.id);
-  } else if (newEtat === "finie" && actualWaste && actualWaste.length > 0) {
+  }
+
+  if (newEtat === "finie" && actualWaste && actualWaste.length > 0) {
     const validWaste = actualWaste.filter((w) => w.qty > 0);
     if (validWaste.length > 0) {
       const { error } = await supabase.from("stock_moves").insert(
@@ -253,7 +282,9 @@ export async function syncAllStockForLineEtat({
       );
       if (error) warnings.push(`تعذر خصم الهدر: ${error.message}`);
     }
-  } else if (newEtat === "annule") {
+  }
+
+  if (newEtat === "annule") {
     if (wasReserved) {
       await supabase.from("stock_moves").insert(
         requirements.map((r) => ({

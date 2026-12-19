@@ -376,16 +376,36 @@ export default function QuickOrderDrawer({
             requirements: bomRes.requirements,
             userId: me?.id ?? null,
           });
-          if (orderEtat === "en_cours") {
+          if (orderEtat === "en_cours" || orderEtat === "finie") {
             await syncAllStockForLineEtat({
               line: targetLine,
-              newEtat: "en_cours",
+              newEtat: orderEtat,
               requirements: bomRes.requirements,
               userId: me?.id ?? null,
               isManager,
             });
           }
         }
+      }
+
+      // إشعارات فورية للمعيّنين أو عند إنشاء طلب عاجل
+      const notifyTargets = new Set<string>();
+      if (infographeId) notifyTargets.add(infographeId);
+      valid.forEach((l) => {
+        if (l.serigraphe_id) notifyTargets.add(l.serigraphe_id);
+        if (l.photographer_id) notifyTargets.add(l.photographer_id);
+      });
+      if (notifyTargets.size > 0) {
+        fetch("/api/push/send", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            userIds: Array.from(notifyTargets),
+            title: `${urgent ? "🔥 طلب عاجل" : "طلب جديد"}: ${effectiveCustomer}`,
+            body: `${valid.length} صنف — ${valid[0].article_text}`,
+            link: origin === "serigraphie" ? "/serigraphie" : "/impression",
+          }),
+        }).catch(() => {});
       }
 
       onSaved();
