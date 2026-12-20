@@ -10,13 +10,15 @@ async function runReminders(req: Request) {
 
   const db = getServiceSupabase();
   const cutoffIso = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+  const minCutoffIso = new Date(Date.now() - 14 * 24 * 60 * 60 * 1000).toISOString();
 
-  // 1) البحث عن طلبات Finie معيّن لها مصوّر بدون أي مرفق بعد 24 ساعة
+  // 1) البحث عن طلبات Finie معيّن لها مصوّر بدون أي مرفق (من 24 ساعة حتى 14 يوماً لتفادي إزعاج الطلبات المؤرشفة القديمة)
   const { data: finieLines } = await db
     .from("order_lines")
     .select("id, article_text, quantite, qty_detail, photographer_id, origin, created_at, orders(order_no, customers(name)), assets(id)")
     .eq("etat", "finie")
     .not("photographer_id", "is", null)
+    .gte("created_at", minCutoffIso)
     .limit(400);
 
   const withoutPhotos = (finieLines ?? []).filter((l: any) => (l.assets?.length ?? 0) === 0);
@@ -35,7 +37,7 @@ async function runReminders(req: Request) {
         .from("notifications")
         .select("user_id, title, created_at")
         .eq("type", "photo_reminder_24h")
-        .gte("created_at", cutoffIso),
+        .gte("created_at", minCutoffIso),
     ]);
 
     const finishedAtMap = new Map<string, string>();
@@ -47,7 +49,7 @@ async function runReminders(req: Request) {
 
     const dueLines = withoutPhotos.filter((l: any) => {
       const doneAt = finishedAtMap.get(l.id) ?? l.created_at;
-      return doneAt <= cutoffIso;
+      return doneAt <= cutoffIso && doneAt >= minCutoffIso;
     });
 
     for (const l of dueLines) {
@@ -71,9 +73,11 @@ async function runReminders(req: Request) {
     }
   }
 
-  // 2) تنبيه نقص المخزون للمديرين (مرة واحدة كل 24 ساعة لنفس التقرير)
-  const [{ data: stockRows }, { data: managers }, { data: recentStock }] = await Promise.all([
-    db.from("stock_balance_v").select("id, name, available, min_qty, unit"),
+  // 2) تنبيه نقص المخزون للمديرين (مرة واحدة كل 24 ساعة باستخدام الجداول/المناظير الفعلية stock_balances + stock_reserved)
+  const [{ data: items }, { data: bals }, { data: resv }, { data: managers }, { data: recentStock }] = await Promise.all([
+    db.from("stock_items").select("id, name, min_qty, unit"),
+    db.from("stock_balances").select("item_id, on_hand_qty"),
+    db.from("stock_reserved").select("item_id, reserved_qty"),
     db.from("users").select("id").eq("role", "manager").eq("active", true),
     db
       .from("notifications")
@@ -83,7 +87,12 @@ async function runReminders(req: Request) {
       .limit(1),
   ]);
 
-  const lowItems = (stockRows ?? []).filter((s: any) => Number(s.available) <= Number(s.min_qty));
+  const bMap = new Map((bals ?? []).map((b: any) => [b.item_id, Number(b.on_hand_qty ?? 0)]));
+  const rMap = new Map((resv ?? []).map((r: any) => [r.item_id, Number(r.reserved_qty ?? 0)]));
+  const lowItems = (items ?? []).filter((s: any) => {
+    const avail = (bMap.get(s.id) ?? 0) - (rMap.get(s.id) ?? 0);
+    return avail <= Number(s.min_qty ?? 0);
+  });
   let stockAlertSent = false;
 
   if (lowItems.length > 0 && (!recentStock || recentStock.length === 0) && (managers?.length ?? 0) > 0) {
@@ -95,7 +104,7 @@ async function runReminders(req: Request) {
       userIds: (managers ?? []).map((m: any) => m.id),
       title: `تنبيه مخزون: ${lowItems.length} صنف تحت الحد الأدنى`,
       body: `${names}${lowItems.length > 4 ? ` و${lowItems.length - 4} أخرى` : ""}`,
-      link: "/dashboard",
+      link: "/dashboard?tab=stock",
       tag: "stock-low-digest",
       notifType: "stock_low_digest",
     });
