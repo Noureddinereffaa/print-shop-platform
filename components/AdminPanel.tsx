@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { fmtNum, StockRow } from "@/lib/shop";
+import AccountsPanel from "@/components/AccountsPanel";
 
 const ROLES = [
   { id: "manager", label: "مدير (Manager)" },
@@ -38,8 +39,8 @@ export default function AdminPanel({
   onReload: () => void;
   onFlash: (msg: string) => void;
 }) {
-  const [sub, setSub] = useState<"lists" | "team" | "catalog" | "customers" | "system">("lists");
-  const isManager = me?.role === "manager";
+  const [sub, setSub] = useState<"accounts" | "lists" | "team" | "catalog" | "customers" | "system">("accounts");
+  const isManager = Boolean(me?.permissions?.see_costs ?? me?.role === "manager");
 
   // Settings rows
   const [shopCfg, setShopCfg] = useState<any>({ name: "المطبعة", timezone: "Africa/Algiers" });
@@ -171,6 +172,7 @@ export default function AdminPanel({
       {/* شريط الأقسام الفرعية للإعدادات */}
       <div className="flex flex-wrap items-center gap-1.5 rounded-2xl border border-slate-200 bg-white p-2 shadow-sm">
         {[
+          { id: "accounts", label: "🔐 الحسابات والصلاحيات (PIN)" },
           { id: "lists", label: "🎨 القنوات والتقنيات والقوائم" },
           { id: "team", label: `👥 الطاقم والأدوار (${users.length})` },
           { id: "catalog", label: `📦 الكتالوج والوصفات BOM (${products.length})` },
@@ -189,6 +191,11 @@ export default function AdminPanel({
           </button>
         ))}
       </div>
+
+      {/* ================= 0. حسابات الدخول PIN والصلاحيات ================= */}
+      {sub === "accounts" && (
+        <AccountsPanel channels={channels} users={users} onFlash={onFlash} />
+      )}
 
       {/* ================= 1. القنوات والتقنيات والقوائم ================= */}
       {sub === "lists" && (

@@ -288,10 +288,23 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
     return orderSet.size;
   }, [rows, me?.id]);
 
+  const perms = me?.permissions;
+  const canViewPage = !perms || Boolean(origin === "impression" ? perms.view_impression : perms.view_serigraphie);
+  const canCreate = !perms || Boolean(perms.create_orders);
+  const canEdit = !perms || Boolean(perms.edit_orders);
+  const canChangeEtat = !perms || Boolean(perms.change_etat);
+  const canComplete = !perms || Boolean(perms.complete_order);
+  const canDeleteOrArchive = !perms ? me?.role === "manager" : Boolean(perms.delete_or_archive);
+  const canUpload = !perms || Boolean(perms.upload_assets);
+  const canExport = !perms || Boolean(perms.export_csv);
+  const canOverrideStock = !perms ? me?.role === "manager" : Boolean(perms.override_stock);
+  const allowedChannelIds: string[] | null = me?.allowed_channel_ids ?? null;
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     const todayStr = new Date().toISOString().slice(0, 10);
     return rows.filter((r) => {
+      if (allowedChannelIds && !allowedChannelIds.includes(r.orders?.channel_id)) return false;
       if (fChannel && r.orders?.channel_id !== fChannel) return false;
       if (fTech && r.technique !== fTech) return false;
       if (fEtat && r.etat !== fEtat) return false;
@@ -309,7 +322,7 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
       }
       return true;
     });
-  }, [rows, fChannel, fTech, fEtat, fWorker, onlyMine, onlyUrgent, search, me?.id]);
+  }, [rows, allowedChannelIds, fChannel, fTech, fEtat, fWorker, onlyMine, onlyUrgent, search, me?.id]);
 
   const groupedOrders = useMemo(() => {
     const groups: {
@@ -376,7 +389,7 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
           newEtat,
           requirements,
           userId: me?.id ?? null,
-          isManager: me?.role === "manager",
+          isManager: canOverrideStock,
         });
       }
     }
@@ -390,7 +403,7 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
           newEtat,
           stockItem: matchedBag,
           userId: me?.id ?? null,
-          isManager: me?.role === "manager",
+          isManager: canOverrideStock,
         });
       }
     }
@@ -712,7 +725,7 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {origin === "serigraphie" && me?.role === "manager" && (
+          {origin === "serigraphie" && (me?.is_admin || me?.role === "manager") && (
             <button
               onClick={() => setShowSepInput((s) => !s)}
               className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-800 hover:bg-amber-100"
@@ -720,20 +733,33 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
               + سطر فاصل
             </button>
           )}
-          <button
-            onClick={exportCsv}
-            className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"
-          >
-            ⬇ تصدير Excel/CSV
-          </button>
-          <button
-            onClick={() => { setAppendTarget(null); setDrawerOpen(true); }}
-            className="rounded-xl bg-rose-600 px-4 py-2 text-xs font-extrabold text-white shadow-sm hover:bg-rose-700 sm:text-sm"
-          >
-            + طلب جديد
-          </button>
+          {canExport && (
+            <button
+              onClick={exportCsv}
+              className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"
+            >
+              ⬇ تصدير Excel/CSV
+            </button>
+          )}
+          {canCreate && (
+            <button
+              onClick={() => { setAppendTarget(null); setDrawerOpen(true); }}
+              className="rounded-xl bg-rose-600 px-4 py-2 text-xs font-extrabold text-white shadow-sm hover:bg-rose-700 sm:text-sm"
+            >
+              + طلب جديد
+            </button>
+          )}
         </div>
       </div>
+
+      {!canViewPage && (
+        <div className="mx-auto mt-8 max-w-md rounded-2xl border border-rose-200 bg-rose-50 p-6 text-center text-sm font-bold text-rose-800">
+          لا تملك صلاحية الدخول إلى هذه الصفحة. تواصل مع الأدمن لتفعيلها من لوحة الحسابات.
+        </div>
+      )}
+
+      {canViewPage && (
+      <>
 
       {showSepInput && (
         <div className="mb-3 flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 p-2">
@@ -1010,25 +1036,27 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
                               <span className="rounded bg-slate-200/80 px-1.5 py-0.5 text-[9px] font-bold text-slate-700">
                                 {g.etatSummary.doneCount}/{g.etatSummary.totalCount} منتهي
                               </span>
-                              <button
-                                onClick={() => {
-                                  setAppendTarget({
-                                    orderId: g.orderId,
-                                    customerName: g.order?.customers?.name ?? "",
-                                    channelName: ch?.name ?? "",
-                                    date: g.order?.date ?? "",
-                                    infographeId: g.infographeId,
-                                    etat: groupEtat,
-                                    remarque: g.remarqueText,
-                                    montage: g.hasMontage,
-                                  });
-                                  setDrawerOpen(true);
-                                }}
-                                className="rounded border border-dashed border-slate-300 px-1.5 py-0.5 text-[9px] font-bold text-slate-600 hover:border-rose-400 hover:text-rose-600"
-                              >
-                                + صنف
-                              </button>
-                              {me?.role === "manager" && (
+                              {canCreate && (
+                                <button
+                                  onClick={() => {
+                                    setAppendTarget({
+                                      orderId: g.orderId,
+                                      customerName: g.order?.customers?.name ?? "",
+                                      channelName: ch?.name ?? "",
+                                      date: g.order?.date ?? "",
+                                      infographeId: g.infographeId,
+                                      etat: groupEtat,
+                                      remarque: g.remarqueText,
+                                      montage: g.hasMontage,
+                                    });
+                                    setDrawerOpen(true);
+                                  }}
+                                  className="rounded border border-dashed border-slate-300 px-1.5 py-0.5 text-[9px] font-bold text-slate-600 hover:border-rose-400 hover:text-rose-600"
+                                >
+                                  + صنف
+                                </button>
+                              )}
+                              {canDeleteOrArchive && (
                                 <button
                                   onClick={() => archiveOrder(g)}
                                   className="rounded px-1 py-0.5 text-[9px] text-slate-300 hover:bg-rose-50 hover:text-rose-600"
@@ -1040,24 +1068,28 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
                             </div>
                             <div className="mt-1">
                               {!orderClosed ? (
-                                <button
-                                  onClick={() => completeWholeOrder(g)}
-                                  className={
-                                    "w-full rounded-lg px-1.5 py-1 text-[9px] font-extrabold transition " +
-                                    (allLinesFinie
-                                      ? "bg-emerald-600 text-white shadow-sm hover:bg-emerald-700"
-                                      : "border border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100")
-                                  }
-                                  title="إنهاء طلب الزبون كاملاً وإغلاقه"
-                                >
-                                  {allLinesFinie ? "✓ إتمام الطلب كاملاً" : "✓ إتمام الكل"}
-                                </button>
+                                canComplete && (
+                                  <button
+                                    onClick={() => completeWholeOrder(g)}
+                                    className={
+                                      "w-full rounded-lg px-1.5 py-1 text-[9px] font-extrabold transition " +
+                                      (allLinesFinie
+                                        ? "bg-emerald-600 text-white shadow-sm hover:bg-emerald-700"
+                                        : "border border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100")
+                                    }
+                                    title="إنهاء طلب الزبون كاملاً وإغلاقه"
+                                  >
+                                    {allLinesFinie ? "✓ إتمام الطلب كاملاً" : "✓ إتمام الكل"}
+                                  </button>
+                                )
                               ) : (
                                 <div className="flex items-center justify-between gap-1 rounded-lg bg-emerald-50 px-1.5 py-0.5 text-[9px] font-bold text-emerald-700">
                                   <span>مكتمل ✓</span>
-                                  <button onClick={() => reopenOrder(g)} className="text-slate-400 hover:text-rose-600" title="إعادة فتح">
-                                    ↺
-                                  </button>
+                                  {canComplete && (
+                                    <button onClick={() => reopenOrder(g)} className="text-slate-400 hover:text-rose-600" title="إعادة فتح">
+                                      ↺
+                                    </button>
+                                  )}
                                 </div>
                               )}
                             </div>
@@ -1274,9 +1306,10 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
                         {/* Etat (لكل منتج على حدة) */}
                         <td className="px-1 py-1.5 align-top">
                           <select
+                            disabled={!canChangeEtat}
                             value={r.etat}
                             onChange={(e) => updateLineEtat(r, e.target.value as Etat)}
-                            className={"w-full rounded-full border px-1.5 py-0.5 text-[10px] font-bold outline-none " + ETAT_STYLE[r.etat as Etat]}
+                            className={"w-full rounded-full border px-1.5 py-0.5 text-[10px] font-bold outline-none disabled:opacity-70 " + ETAT_STYLE[r.etat as Etat]}
                           >
                             <option value="en_attente">En attente</option>
                             <option value="en_cours">En cours</option>
@@ -1357,13 +1390,15 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
                                 📷{photos.length}
                               </button>
                             )}
-                            <button
-                              onClick={() => triggerPhotoUpload(r.id)}
-                              className="shrink-0 rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] font-bold text-slate-600 hover:border-rose-400 hover:text-rose-600"
-                              title="رفع صورة / فيديو / PDF"
-                            >
-                              +
-                            </button>
+                            {canUpload && (
+                              <button
+                                onClick={() => triggerPhotoUpload(r.id)}
+                                className="shrink-0 rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] font-bold text-slate-600 hover:border-rose-400 hover:text-rose-600"
+                                title="رفع صورة / فيديو / PDF"
+                              >
+                                +
+                              </button>
+                            )}
                             <button
                               onClick={() => setDetailsTarget({ order: g.order, line: r, allOrderLines: g.lines })}
                               className="shrink-0 rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-bold text-slate-600 hover:border-slate-900 hover:bg-slate-900 hover:text-white"
@@ -1601,6 +1636,8 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
         }}
         onToast={notifyToast}
       />
+      </>
+      )}
     </main>
   );
 }

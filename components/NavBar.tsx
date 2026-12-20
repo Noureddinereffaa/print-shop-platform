@@ -3,12 +3,13 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase, SUPABASE_ENV_MISSING } from "@/lib/supabase";
-import { getMe, listUsers, setActingUser } from "@/lib/me";
+import { getMe, listUsers, logoutSession, setActingUser } from "@/lib/me";
+import { GROUP_BADGE, AccountGroup } from "@/lib/permissions";
 
 const PAGES = [
-  { href: "/impression", label: "Impression", sub: "الطلبات والطباعة" },
-  { href: "/serigraphie", label: "Sérigraphie", sub: "الأكياس والطابور" },
-  { href: "/dashboard", label: "الملخص والمخزون", sub: "القيادة و Stock" },
+  { href: "/impression", label: "Impression", sub: "الطلبات والطباعة", perm: "view_impression" as const },
+  { href: "/serigraphie", label: "Sérigraphie", sub: "الأكياس والطابور", perm: "view_serigraphie" as const },
+  { href: "/dashboard", label: "الملخص والمخزون", sub: "القيادة و Stock", perm: "any_dashboard" as const },
 ];
 
 const ROLE_AR: Record<string, string> = {
@@ -156,6 +157,17 @@ export default function NavBar() {
   };
 
   const unreadCount = notifs.filter((n) => !n.read_at).length;
+  const acc = me?.account;
+  const perms = me?.permissions;
+  const visiblePages = PAGES.filter((p) => {
+    if (!perms) return true;
+    if (p.perm === "any_dashboard") {
+      return Boolean(perms.view_dashboard_summary || perms.view_dashboard_stock || perms.view_admin);
+    }
+    return Boolean(perms[p.perm]);
+  });
+
+  if (path === "/login") return null;
 
   const switchUser = (id: string) => {
     setActingUser(id);
@@ -192,7 +204,7 @@ export default function NavBar() {
           </Link>
 
           <nav className="flex flex-1 items-center gap-1 overflow-x-auto">
-            {PAGES.map((p) => {
+            {visiblePages.map((p) => {
               const active = path === p.href || (path === "/" && p.href === "/impression");
               return (
                 <Link
@@ -292,28 +304,49 @@ export default function NavBar() {
             )}
           </div>
 
-          {/* الاختيار السريع للاسم */}
-          <div className="flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-2 py-1">
-            <span className="hidden text-[11px] text-slate-400 md:inline">العامل:</span>
-            <select
-              value={me?.id ?? ""}
-              onChange={(e) => switchUser(e.target.value)}
-              className="max-w-[140px] bg-transparent text-xs font-bold text-slate-800 outline-none"
-              aria-label="تبديل العامل"
+          {/* الحساب الحالي + الاختيار التنفيذي للحساب المشترك + زر الخروج */}
+          <div className="flex items-center gap-1.5">
+            {acc && (
+              <span
+                className={`hidden rounded-xl px-2.5 py-1 text-[11px] font-extrabold md:inline-flex ${GROUP_BADGE[acc.group_type as AccountGroup]}`}
+                title="حساب الدخول الحالي"
+              >
+                {acc.label}
+              </span>
+            )}
+            {(!acc || acc.group_type === "other" || acc.group_type === "admin") && (
+              <div className="flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-2 py-1">
+                <span className="hidden text-[11px] text-slate-400 lg:inline">الاسم:</span>
+                <select
+                  value={me?.id ?? ""}
+                  onChange={(e) => switchUser(e.target.value)}
+                  className="max-w-[130px] bg-transparent text-xs font-bold text-slate-800 outline-none"
+                  aria-label="تحديد الاسم التنفيذي"
+                >
+                  {users.map((u) => (
+                    <option key={u.id} value={u.id}>
+                      {u.name} ({ROLE_AR[u.role] ?? u.role})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={() => logoutSession()}
+              className="flex h-9 items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 text-[11px] font-extrabold text-slate-700 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700"
+              title="تسجيل الخروج"
             >
-              {users.map((u) => (
-                <option key={u.id} value={u.id}>
-                  {u.name} ({ROLE_AR[u.role] ?? u.role})
-                </option>
-              ))}
-            </select>
+              <span>🔒</span>
+              <span className="hidden sm:inline">خروج</span>
+            </button>
           </div>
         </div>
       </header>
 
-      {/* شريط التنقل السفلي للهاتف (3 صفحات فقط) */}
+      {/* شريط التنقل السفلي للهاتف */}
       <nav className="fixed inset-x-0 bottom-0 z-40 flex border-t border-slate-200 bg-white/95 backdrop-blur sm:hidden">
-        {PAGES.map((p) => {
+        {visiblePages.map((p) => {
           const active = path === p.href || (path === "/" && p.href === "/impression");
           return (
             <Link

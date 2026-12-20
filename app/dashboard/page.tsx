@@ -274,6 +274,25 @@ export default function DashboardPage() {
     loadAll();
   };
 
+  const canSummary = !me?.permissions || Boolean(me.permissions.view_dashboard_summary);
+  const canStock = !me?.permissions || Boolean(me.permissions.view_dashboard_stock);
+  const canAdmin = !me?.permissions || Boolean(me.permissions.view_admin);
+  const canManageStock = !me?.permissions || Boolean(me.permissions.manage_stock);
+
+  useEffect(() => {
+    if (!me?.permissions) return;
+    if (tab === "summary" && !canSummary) {
+      if (canStock) setTab("stock");
+      else if (canAdmin) setTab("admin");
+    } else if (tab === "stock" && !canStock) {
+      if (canSummary) setTab("summary");
+      else if (canAdmin) setTab("admin");
+    } else if (tab === "admin" && !canAdmin) {
+      if (canSummary) setTab("summary");
+      else if (canStock) setTab("stock");
+    }
+  }, [me?.permissions, tab, canSummary, canStock, canAdmin]);
+
   return (
     <main className="mx-auto max-w-[1440px] px-3 py-4 sm:px-5">
       {toast && (
@@ -282,6 +301,12 @@ export default function DashboardPage() {
         </div>
       )}
 
+      {!canSummary && !canStock && !canAdmin ? (
+        <div className="mx-auto mt-10 max-w-md rounded-2xl border border-rose-200 bg-rose-50 p-6 text-center text-sm font-bold text-rose-800">
+          لا تملك صلاحية عرض لوحة الملخص والمخزون والإدارة. تواصل مع الأدمن.
+        </div>
+      ) : (
+        <>
       {/* رأس الصفحة والتبويبات الثلاثة */}
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
@@ -290,9 +315,9 @@ export default function DashboardPage() {
         </div>
         <div className="flex rounded-xl border border-slate-200 bg-white p-1 shadow-sm">
           {[
-            { id: "summary", label: "📊 الملخص والتشغيل" },
-            { id: "stock", label: `📦 المخزون (${stock.length})` },
-            { id: "admin", label: "⚙ الإدارة والكتالوج" },
+            ...(canSummary ? [{ id: "summary", label: "📊 الملخص والتشغيل" }] : []),
+            ...(canStock ? [{ id: "stock", label: `📦 المخزون (${stock.length})` }] : []),
+            ...(canAdmin ? [{ id: "admin", label: "⚙ الإدارة والكتالوج" }] : []),
           ].map((t) => (
             <button
               key={t.id}
@@ -483,12 +508,14 @@ export default function DashboardPage() {
                 })}
               </div>
             </div>
-            <button
-              onClick={() => setNewItemOpen(true)}
-              className="rounded-xl bg-slate-900 px-3.5 py-1.5 text-xs font-bold text-white"
-            >
-              + صنف مخزون جديد
-            </button>
+            {canManageStock && (
+              <button
+                onClick={() => setNewItemOpen(true)}
+                className="rounded-xl bg-slate-900 px-3.5 py-1.5 text-xs font-bold text-white"
+              >
+                + صنف مخزون جديد
+              </button>
+            )}
           </div>
 
           <div className="grid gap-4 lg:grid-cols-3">
@@ -526,26 +553,30 @@ export default function DashboardPage() {
                         <td className="px-3 py-2 font-extrabold text-slate-900">{fmtNum(s.available)}</td>
                         <td className="px-3 py-2 text-slate-400">{fmtNum(s.min_qty)}</td>
                         <td className="px-3 py-2 text-center">
-                          <div className="inline-flex gap-1">
-                            <button
-                              onClick={() => { setMoveFor(s); setMoveDir("in"); setMoveQty(""); setMoveReason(""); }}
-                              className="rounded-lg bg-emerald-600 px-2 py-1 text-[11px] font-bold text-white"
-                            >
-                              + دخول
-                            </button>
-                            <button
-                              onClick={() => { setMoveFor(s); setMoveDir("out"); setMoveQty(""); setMoveReason(""); }}
-                              className="rounded-lg bg-rose-600 px-2 py-1 text-[11px] font-bold text-white"
-                            >
-                              - خروج
-                            </button>
-                            <button
-                              onClick={() => { setMoveFor(s); setMoveDir("adjust_plus"); setMoveQty(""); setMoveReason(""); }}
-                              className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-[11px] font-bold text-slate-700"
-                            >
-                              جرد
-                            </button>
-                          </div>
+                          {canManageStock ? (
+                            <div className="inline-flex gap-1">
+                              <button
+                                onClick={() => { setMoveFor(s); setMoveDir("in"); setMoveQty(""); setMoveReason(""); }}
+                                className="rounded-lg bg-emerald-600 px-2 py-1 text-[11px] font-bold text-white"
+                              >
+                                + دخول
+                              </button>
+                              <button
+                                onClick={() => { setMoveFor(s); setMoveDir("out"); setMoveQty(""); setMoveReason(""); }}
+                                className="rounded-lg bg-rose-600 px-2 py-1 text-[11px] font-bold text-white"
+                              >
+                                - خروج
+                              </button>
+                              <button
+                                onClick={() => { setMoveFor(s); setMoveDir("adjust_plus"); setMoveQty(""); setMoveReason(""); }}
+                                className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-[11px] font-bold text-slate-700"
+                              >
+                                جرد
+                              </button>
+                            </div>
+                          ) : (
+                            <span className="text-[10px] text-slate-400">عرض فقط</span>
+                          )}
                         </td>
                       </tr>
                     );
@@ -665,6 +696,8 @@ export default function DashboardPage() {
             </div>
           </form>
         </div>
+      )}
+        </>
       )}
     </main>
   );

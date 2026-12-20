@@ -137,7 +137,8 @@ export default function QuickOrderDrawer({
       ]);
       setBomCache(bCache);
       setMe(u);
-      const chList = ch.data ?? [];
+      const allowed: string[] | null = u?.allowed_channel_ids ?? null;
+      const chList = (ch.data ?? []).filter((c: any) => !allowed || allowed.includes(c.id));
       setChannels(chList);
       if (chList.length) {
         const pref =
@@ -166,7 +167,8 @@ export default function QuickOrderDrawer({
 
   if (!open) return null;
 
-  const isManager = me?.role === "manager";
+  const isManager = Boolean(me?.permissions?.see_costs ?? me?.role === "manager");
+  const canOverrideStock = Boolean(me?.permissions?.override_stock ?? me?.role === "manager");
   const infographes = users.filter((u) => u.role === "infographe" || u.role === "manager");
   const serigraphes = users.filter((u) => u.role === "serigraphe");
   const photographers = users.filter((u) => u.role === "photographer");
@@ -382,7 +384,7 @@ export default function QuickOrderDrawer({
               newEtat: orderEtat,
               requirements: bomRes.requirements,
               userId: me?.id ?? null,
-              isManager,
+              isManager: canOverrideStock,
             });
           }
         }
