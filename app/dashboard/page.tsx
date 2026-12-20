@@ -44,10 +44,7 @@ function monthRange(ym: string) {
 
 export default function DashboardPage() {
   const [tab, setTab] = useState<"summary" | "stock" | "admin">("summary");
-  const [month, setMonth] = useState<string>(() => {
-    const ym = new Date().toISOString().slice(0, 7);
-    return MONTHS_DASH.includes(ym) ? ym : "2026-11";
-  });
+  const [month, setMonth] = useState<string>("all");
 
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -111,18 +108,25 @@ export default function DashboardPage() {
     setProducts(pr.data ?? []);
     setAuditLogs(al.data ?? []);
 
-    // تحميل أسطر الشهر المحدد
-    let q = supabase
-      .from("order_lines")
-      .select("id, quantite, technique, etat, origin, infographe_id, serigraphe_id, photographer_id, orders!inner(date, priority, archived, channel_id, channels(name, color))")
-      .eq("orders.archived", false)
-      .limit(1000);
-    if (month !== "all") {
-      const { start, end } = monthRange(month);
-      q = q.gte("orders.date", start).lte("orders.date", end);
+    // تحميل جميع أسطر الشهر المحدد (أو الكل) بدون سقف الـ 1000 سجل
+    const allLines: any[] = [];
+    const pageSize = 1000;
+    for (let from = 0; from < 15000; from += pageSize) {
+      let q = supabase
+        .from("order_lines")
+        .select("id, quantite, technique, etat, origin, infographe_id, serigraphe_id, photographer_id, orders!inner(date, priority, archived, channel_id, channels(name, color))")
+        .eq("orders.archived", false)
+        .range(from, from + pageSize - 1);
+      if (month !== "all") {
+        const { start, end } = monthRange(month);
+        q = q.gte("orders.date", start).lte("orders.date", end);
+      }
+      const { data: ls, error: lsErr } = await q;
+      if (lsErr || !ls || ls.length === 0) break;
+      allLines.push(...ls);
+      if (ls.length < pageSize) break;
     }
-    const { data: ls } = await q;
-    setLines(ls ?? []);
+    setLines(allLines);
     if (!silent) setLoading(false);
   }, [month]);
 
@@ -282,7 +286,7 @@ export default function DashboardPage() {
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-lg font-extrabold text-slate-900 sm:text-xl">صفحة 3 — الملخص والمخزون والإدارة</h1>
-          <p className="text-xs text-slate-500">مراقبة الأداء والإنتاج، أرصدة الأكياس والمواد الـ 64، وإعدادات المنصة</p>
+          <p className="text-xs text-slate-500">مراقبة الأداء والإنتاج، أرصدة الأكياس والمواد ({stock.length} صنف)، وإعدادات المنصة</p>
         </div>
         <div className="flex rounded-xl border border-slate-200 bg-white p-1 shadow-sm">
           {[
@@ -340,28 +344,32 @@ export default function DashboardPage() {
           <div className="grid gap-4 lg:grid-cols-2">
             <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
               <div className="mb-3 text-sm font-extrabold text-slate-800">الكميات حسب القناة ({monthLabel(month)})</div>
-              <ResponsiveContainer width="100%" height={230}>
-                <BarChart data={channelChart}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                  <XAxis dataKey="name" tick={{ fontSize: 10 }} />
-                  <YAxis tick={{ fontSize: 10 }} />
-                  <Tooltip />
-                  <Bar dataKey="الكمية" fill="#e11d48" radius={[6, 6, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
+              <div dir="ltr">
+                <ResponsiveContainer width="100%" height={240}>
+                  <BarChart data={channelChart} margin={{ top: 8, right: 12, left: 16, bottom: 4 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                    <XAxis dataKey="name" tick={{ fontSize: 10 }} />
+                    <YAxis width={58} tick={{ fontSize: 10 }} />
+                    <Tooltip />
+                    <Bar dataKey="الكمية" fill="#e11d48" radius={[6, 6, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
             </div>
 
             <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
               <div className="mb-3 text-sm font-extrabold text-slate-800">عدد الطلبات حسب التقنية ({monthLabel(month)})</div>
-              <ResponsiveContainer width="100%" height={230}>
-                <BarChart data={techChart}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                  <XAxis dataKey="name" tick={{ fontSize: 10 }} />
-                  <YAxis tick={{ fontSize: 10 }} />
-                  <Tooltip />
-                  <Bar dataKey="الطلبات" fill="#0f172a" radius={[6, 6, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
+              <div dir="ltr">
+                <ResponsiveContainer width="100%" height={240}>
+                  <BarChart data={techChart} margin={{ top: 8, right: 12, left: 12, bottom: 4 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                    <XAxis dataKey="name" tick={{ fontSize: 10 }} />
+                    <YAxis width={48} tick={{ fontSize: 10 }} />
+                    <Tooltip />
+                    <Bar dataKey="الطلبات" fill="#0f172a" radius={[6, 6, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
             </div>
           </div>
 
