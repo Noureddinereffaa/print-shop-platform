@@ -11,34 +11,46 @@ function base64UrlToUint8Array(b64url: string): Uint8Array {
   return out;
 }
 
+function uint8ArrayToBase64Url(bytes: Uint8Array): string {
+  let bin = "";
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+function constantTimeEqual(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
 async function verifyEdgeToken(token: string | undefined): Promise<boolean> {
   if (!token) return false;
   const parts = token.split(".");
   if (parts.length !== 2) return false;
   const [payloadB64, sigB64] = parts;
   try {
-    // قراءة المتغير ديناميكياً لمنع استبداله بقيمة فارغة وقت البناء داخل Docker
     const env = process.env;
     const secret = env["SESSION_SECRET"] || env["NOTIFY_SECRET"] || "ps_default_dev_session_secret_change_me";
+    const enc = new TextEncoder();
     const key = await crypto.subtle.importKey(
       "raw",
-      new TextEncoder().encode(secret),
+      enc.encode(secret),
       { name: "HMAC", hash: "SHA-256" },
       false,
-      ["verify"]
+      ["sign"]
     );
-    const sigBytes = base64UrlToUint8Array(sigB64);
-    const ok = await crypto.subtle.verify(
-      "HMAC",
-      key,
-      sigBytes.slice().buffer as ArrayBuffer,
-      new TextEncoder().encode(payloadB64)
-    );
-    if (!ok) return false;
+    const mac = await crypto.subtle.sign("HMAC", key, enc.encode(payloadB64));
+    const expectedSig = uint8ArrayToBase64Url(new Uint8Array(mac));
+    if (!constantTimeEqual(sigB64, expectedSig)) {
+      console.warn("[mw-auth] sig mismatch, secret_len=" + secret.length);
+      return false;
+    }
     const payloadJson = new TextDecoder().decode(base64UrlToUint8Array(payloadB64));
     const parsed = JSON.parse(payloadJson);
     return Boolean(parsed?.id && parsed?.exp && parsed.exp >= Math.floor(Date.now() / 1000));
-  } catch {
+  } catch (err) {
+    console.error("[mw-auth] error:", err);
     return false;
   }
 }
