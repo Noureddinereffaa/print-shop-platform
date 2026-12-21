@@ -17,7 +17,9 @@ async function verifyEdgeToken(token: string | undefined): Promise<boolean> {
   if (parts.length !== 2) return false;
   const [payloadB64, sigB64] = parts;
   try {
-    const secret = process.env.SESSION_SECRET || process.env.NOTIFY_SECRET || "ps_default_dev_session_secret_change_me";
+    // قراءة المتغير ديناميكياً لمنع استبداله بقيمة فارغة وقت البناء داخل Docker
+    const env = process.env;
+    const secret = env["SESSION_SECRET"] || env["NOTIFY_SECRET"] || "ps_default_dev_session_secret_change_me";
     const key = await crypto.subtle.importKey(
       "raw",
       new TextEncoder().encode(secret),
@@ -29,7 +31,7 @@ async function verifyEdgeToken(token: string | undefined): Promise<boolean> {
     const ok = await crypto.subtle.verify(
       "HMAC",
       key,
-      sigBytes.buffer as ArrayBuffer,
+      sigBytes.slice().buffer as ArrayBuffer,
       new TextEncoder().encode(payloadB64)
     );
     if (!ok) return false;
