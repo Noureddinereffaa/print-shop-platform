@@ -49,7 +49,7 @@ export const ENVOYER_POUR_DEFAULT = [
 ];
 
 export const REMARQUE_PRESETS = [
-  "منطاج",
+  "Montage",
   "BAT validé",
   "Urgent",
   "بعد العيد",

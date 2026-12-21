@@ -1,130 +1,15 @@
--- ============================================================
--- 30_app_accounts_pin.sql — نظام حسابات الدخول برمز PIN (4 أو 6 أرقام) + الصلاحيات الديناميكية
--- 1 أدمن + 4 كومرسيال + 3 سيريغرافي + 1 حساب مشترك للعاملين الآخرين = 9 حسابات
--- آمن لإعادة التنفيذ (Idempotent) ولا يعدّل بيانات public.users أو الطلبات السابقة
--- ============================================================
+-- 30_app_accounts_pin.sql — ضبط الأكواد الابتدائية (لمن لم يسجل دخوله بعد) وصلاحيات service_role
 begin;
-
-create table if not exists app_accounts (
-  id uuid primary key default gen_random_uuid(),
-  username text not null unique,
-  label text not null,
-  group_type text not null check (group_type in ('admin', 'commercial', 'serigraphe', 'other')),
-  pin_hash text not null,
-  pin_length smallint not null default 4 check (pin_length in (4, 6)),
-  permissions jsonb not null default '{}'::jsonb,
-  allowed_channel_ids uuid[] default null,
-  linked_user_id uuid references users(id) on delete set null,
-  active boolean not null default true,
-  failed_attempts integer not null default 0,
-  locked_until timestamptz default null,
-  last_login_at timestamptz default null,
-  sort_order integer not null default 0,
-  created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
-);
-
-create index if not exists app_accounts_group_idx on app_accounts (group_type, sort_order);
-
--- صلاحيات الوصول الأساسية (الإدارة الفعلية عبر مسارات السيرفر service_role فقط)
-revoke all on app_accounts from anon, authenticated;
 grant all on app_accounts to service_role;
 
--- البذور الأولية (أكواد PIN مشفّرة بـ scrypt + salt مستقل)
--- الأكواد الافتراضية المؤقتة (يُنصح بتغييرها فوراً من لوحة تحكم الأدمن):
--- admin: 2026 | com1: 1111 | com2: 2222 | com3: 3333 | com4: 4444
--- ser1: 5555 | ser2: 6666 | ser3: 7777 | other: 8888
-insert into app_accounts (username, label, group_type, pin_hash, pin_length, permissions, linked_user_id, sort_order) values
-  (
-    'admin',
-    'Admin (المدير)',
-    'admin',
-    '95bf7fdf61af4ac735b7f0471e6fd7a5:8deb101ab7b8840addc2b6a1ce6759a94a9c132fde3a47ddd25cd4f242f9417d0a28139eb0fba784723287c096d6413fb292e112f5a8366500b56ced217ca546',
-    4,
-    '{"view_impression":true,"view_serigraphie":true,"view_dashboard_summary":true,"view_dashboard_stock":true,"view_admin":true,"create_orders":true,"edit_orders":true,"change_etat":true,"complete_order":true,"delete_or_archive":true,"upload_assets":true,"manage_stock":true,"see_costs":true,"override_stock":true,"export_csv":true}'::jsonb,
-    '00000000-0000-4000-8000-000000000001',
-    1
-  ),
-  (
-    'com1',
-    'Commercial 1',
-    'commercial',
-    'b64e5806607cd0bd29746d05933be7a6:83c74a111bad321f4aa3296160d174b46b43af48e21df4600ac70d91f4a337d5697ac456ff65b04b842d442d2ca62633f42b03ef1ea49b84ae7b8d49059916ff',
-    4,
-    '{"view_impression":true,"view_serigraphie":false,"view_dashboard_summary":true,"view_dashboard_stock":false,"view_admin":false,"create_orders":true,"edit_orders":true,"change_etat":true,"complete_order":true,"delete_or_archive":false,"upload_assets":true,"manage_stock":false,"see_costs":false,"override_stock":false,"export_csv":true}'::jsonb,
-    '00000000-0000-4000-8000-000000000015',
-    10
-  ),
-  (
-    'com2',
-    'Commercial 2',
-    'commercial',
-    'f13f1d484db86340f68c7c182472e364:29e18f63881659cfff78ee607470666673c0bc875fed7c5913af9a63dd3e1c4ae6e9dbe98afd70536af786649bb1ad4a06b63fdd7d6b2471879b06c767eda2e9',
-    4,
-    '{"view_impression":true,"view_serigraphie":false,"view_dashboard_summary":true,"view_dashboard_stock":false,"view_admin":false,"create_orders":true,"edit_orders":true,"change_etat":true,"complete_order":true,"delete_or_archive":false,"upload_assets":true,"manage_stock":false,"see_costs":false,"override_stock":false,"export_csv":true}'::jsonb,
-    '00000000-0000-4000-8000-000000000015',
-    11
-  ),
-  (
-    'com3',
-    'Commercial 3',
-    'commercial',
-    '56e0e741dff38fc33cf7f77537df0c10:9fb613899298a3aae10887ce7f9b794d058df63acffd602b7c69458c6e7d03b31aa65326216d128c61f7b992bbd78ff812c55e23a1fd2df481e9d85aee2f3358',
-    4,
-    '{"view_impression":true,"view_serigraphie":false,"view_dashboard_summary":true,"view_dashboard_stock":false,"view_admin":false,"create_orders":true,"edit_orders":true,"change_etat":true,"complete_order":true,"delete_or_archive":false,"upload_assets":true,"manage_stock":false,"see_costs":false,"override_stock":false,"export_csv":true}'::jsonb,
-    '00000000-0000-4000-8000-000000000015',
-    12
-  ),
-  (
-    'com4',
-    'Commercial 4',
-    'commercial',
-    'f8737192e3e5dbca7a15e57e840eadf5:27f8eefc8edba951dbbc3d1170f1e10ee0ffef633202d94d5f385ae5117ddd0d091a74e0f4c0e215641da0196b88d184bba9c7a926d625affe062da1cfa6d901',
-    4,
-    '{"view_impression":true,"view_serigraphie":false,"view_dashboard_summary":true,"view_dashboard_stock":false,"view_admin":false,"create_orders":true,"edit_orders":true,"change_etat":true,"complete_order":true,"delete_or_archive":false,"upload_assets":true,"manage_stock":false,"see_costs":false,"override_stock":false,"export_csv":true}'::jsonb,
-    '00000000-0000-4000-8000-000000000015',
-    13
-  ),
-  (
-    'ser1',
-    'Sérigraphe 1',
-    'serigraphe',
-    '8f3ec88248030d991c4e89c37af9ef83:546e641e9399b829813a24282fedb07b1f4aba526cf890e651a019c2e951f600ad69a8b388da0fbec2ca47a015e679d8a0385b863f658c7778418917cd45cc13',
-    4,
-    '{"view_impression":false,"view_serigraphie":true,"view_dashboard_summary":false,"view_dashboard_stock":false,"view_admin":false,"create_orders":false,"edit_orders":false,"change_etat":true,"complete_order":true,"delete_or_archive":false,"upload_assets":true,"manage_stock":false,"see_costs":false,"override_stock":false,"export_csv":false}'::jsonb,
-    '00000000-0000-4000-8000-000000000002',
-    20
-  ),
-  (
-    'ser2',
-    'Sérigraphe 2',
-    'serigraphe',
-    '3cf14b25a55b1999c22d34502a3a89c8:5e8880235057a73c8b2d8bca6b09f5aa70651afc3235d944175b2cdedf903b6aab66f673fcbf1ba6a2254fd3a3e0efc12d910110886f5810de42f309919d2458',
-    4,
-    '{"view_impression":false,"view_serigraphie":true,"view_dashboard_summary":false,"view_dashboard_stock":false,"view_admin":false,"create_orders":false,"edit_orders":false,"change_etat":true,"complete_order":true,"delete_or_archive":false,"upload_assets":true,"manage_stock":false,"see_costs":false,"override_stock":false,"export_csv":false}'::jsonb,
-    '00000000-0000-4000-8000-000000000003',
-    21
-  ),
-  (
-    'ser3',
-    'Sérigraphe 3',
-    'serigraphe',
-    'b7af771666f861565a31b215e2e8ead0:1537b59c6d5307d026fea06a0cb16881b8f78e8f5de9c3fff1186b2a4dd449efbb181d1af340c024bd6959608e84e77e75c6b55bdbef88ed9a07950f1dff2ffd',
-    4,
-    '{"view_impression":false,"view_serigraphie":true,"view_dashboard_summary":false,"view_dashboard_stock":false,"view_admin":false,"create_orders":false,"edit_orders":false,"change_etat":true,"complete_order":true,"delete_or_archive":false,"upload_assets":true,"manage_stock":false,"see_costs":false,"override_stock":false,"export_csv":false}'::jsonb,
-    '00000000-0000-4000-8000-000000000004',
-    22
-  ),
-  (
-    'other',
-    'Équipe / Autres (العاملون)',
-    'other',
-    'bd8dde63124b61f93e86a3576c9d6baf:0e4c62ea1486964d4f0b9f56abd15540bed58fcf5f6273fa830612781c241b2b3304bc4df55cd8bf8cf4cf423bd471bdcf45a68beb6da22293aadeb142d83921',
-    4,
-    '{"view_impression":true,"view_serigraphie":true,"view_dashboard_summary":false,"view_dashboard_stock":false,"view_admin":false,"create_orders":false,"edit_orders":true,"change_etat":true,"complete_order":false,"delete_or_archive":false,"upload_assets":true,"manage_stock":false,"see_costs":false,"override_stock":false,"export_csv":false}'::jsonb,
-    null,
-    30
-  )
-on conflict (username) do nothing;
+update app_accounts set pin_hash = '14e774ab0c37ebe3431f1dad8c3e848c:b6529a9de33e1c095fe6ff2935642ecf22637185a16a5c7cac56965a87e5e49b87f7d2275e24b302d2daa3af243aec4bf811712a62dfce91db8234991e05318f', pin_length = 4 where username = 'admin' and last_login_at is null;
+update app_accounts set pin_hash = 'aff25ec0e10f456c7e2c0b7fe38fb0e3:59f2076641b631912d6126d3295ffabafffeda341d7c4804ed266878702d3bba77b65dfb16c38f996a6114a58fd4dd9e4576203c6115876909f00f4b4c2b96fd', pin_length = 4 where username = 'com1' and last_login_at is null;
+update app_accounts set pin_hash = '5941c6c87b43f6c75aa2f6b34f482b60:75e40e2e4989bd5cadbe51afacca4d90065bed8ccc5a63b8282f3c435aa0653d98c84c64f04dfd8ce986b5d43f9bcaf1786d0ef4a9f782cea1ffd1d57c282dce', pin_length = 4 where username = 'com2' and last_login_at is null;
+update app_accounts set pin_hash = 'eb98fb82ef792342d585295f963b5efa:7715de4c21000c4fd32d2bbe981689c04c4debbb8181dc2c132ea48d76360cef16f0e93bebd70ecc997f0188377dd4c777da6b1e5d4ded09fae6fa1501406a7b', pin_length = 4 where username = 'com3' and last_login_at is null;
+update app_accounts set pin_hash = 'c95bcb2725a1bfadba16540bceaa5b3e:a08d1b174c4f033a542c4a0059355e7ed367d3e1bb980c2af3e03769511e0327a036c870df35eb3e535e029f324e72600ba47c3c226a1067deda8ff8290caf6b', pin_length = 4 where username = 'com4' and last_login_at is null;
+update app_accounts set pin_hash = '1a21c81001f8fb71aab0811d142fa15b:183e47d74edd30d1de32effc45ed11d1b722c94e0dd865c7b296d38ccdb938b59c64e1567e9f1a9f89f5614ed0a0dbc91f7c9c5b8ad7e5db05a248e222055a4e', pin_length = 4 where username = 'ser1' and last_login_at is null;
+update app_accounts set pin_hash = '5c1f60a7debd45c492952599ccb22850:c47e5ceb2fe9c983913265382556cb351d087299f0ac933d904b5521d09114d9d502443bb1539a8e4344a634ddd344d1dcf8ba5b9159128edb9b3a1bfd4bed83', pin_length = 4 where username = 'ser2' and last_login_at is null;
+update app_accounts set pin_hash = '4cddb890092c2d604f3dfd673dd02cb0:00eda96e1915b0b3940484853c5a078bb55302b3d134adbd18700d674e3586180f002a895a56ca8650df500e3297e542e8d035ddee8b0f7c831080aa3ec46071', pin_length = 4 where username = 'ser3' and last_login_at is null;
+update app_accounts set pin_hash = '451813e8f4cb4c9d209713a7060dbafd:0f6afd767cd1d2cda8ad0c920d146fa874a946c19cffc40c0e73ab89c78c3ee0065c477c0a90adc81487a4f68b5728c0ce0a4c72fb630506d9782726755e7e00', pin_length = 4 where username = 'other' and last_login_at is null;
 
 commit;

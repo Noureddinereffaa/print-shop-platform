@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
-import { getCurrentSessionAccount } from "@/lib/authServer";
+import { getSessionAccount } from "@/lib/authServer";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
-  const account = await getCurrentSessionAccount();
+  const account = await getSessionAccount();
   if (!account) {
     return NextResponse.json({ account: null }, { status: 401 });
   }

@@ -201,7 +201,7 @@ export default function AccountsPanel({
                   </div>
 
                   <div className="rounded-xl bg-slate-50 px-3 py-2 text-[11px] text-slate-600 space-y-1">
-                    <div>الصفحات المسموحة: <b>{activePages}/5</b> • الصلاحيات الحساسة: <b>{activeActions}/10</b></div>
+                    <div>الصفحات المسموحة: <b>{activePages}/5</b> • الصلاحيات الحساسة: <b>{activeActions}/11</b></div>
                     <div>
                       القنوات: <b>{acc.allowed_channel_ids?.length ? `${acc.allowed_channel_ids.length} قنوات محددة` : "جميع القنوات"}</b>
                     </div>

@@ -3,13 +3,12 @@ import { getServiceSupabase } from "@/lib/pushServer";
 
 export const dynamic = "force-dynamic";
 
-// قائمة الحسابات النشطة لشاشة الدخول فقط (بدون أي hashes أو صلاحيات)
 export async function GET() {
   try {
     const db = getServiceSupabase();
     const { data, error } = await db
       .from("app_accounts")
-      .select("id, username, label, group_type, pin_length, sort_order, locked_until")
+      .select("id, username, label, group_type, pin_length, sort_order")
       .eq("active", true)
       .order("sort_order", { ascending: true });
 
