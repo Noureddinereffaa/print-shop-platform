@@ -32,6 +32,7 @@ export interface AppendOrderTarget {
   channelName: string;
   date: string;
   infographeId?: string | null;
+  photographerId?: string | null;
   etat?: Etat;
   remarque?: string | null;
   montage?: boolean;
@@ -44,7 +45,10 @@ interface LineDraft {
   technique: string;
   external_to: string;
   serigraphe_id: string;
-  photographer_id: string;
+  details: string;
+  remarque: string;
+  mockup_file: File | null;
+  mockup_preview: string;
   sac_family: string;
   sac_dim: string;
   sac_color: string;
@@ -59,7 +63,10 @@ const emptyLine = (defaultTech: string): LineDraft => ({
   technique: defaultTech,
   external_to: "",
   serigraphe_id: "",
-  photographer_id: "",
+  details: "",
+  remarque: "",
+  mockup_file: null,
+  mockup_preview: "",
   sac_family: "",
   sac_dim: "",
   sac_color: "",
@@ -99,7 +106,7 @@ export default function QuickOrderDrawer({
   const [customerName, setCustomerName] = useState("");
   const [customerId, setCustomerId] = useState<string | null>(null);
   const [infographeId, setInfographeId] = useState("");
-  const [orderEtat, setOrderEtat] = useState<Etat>("en_attente");
+  const [photographerId, setPhotographerId] = useState("");
   const [orderRemarque, setOrderRemarque] = useState("");
   const [montage, setMontage] = useState(false);
   const [urgent, setUrgent] = useState(false);
@@ -117,7 +124,7 @@ export default function QuickOrderDrawer({
     setDate(appendToOrder?.date ?? new Date().toISOString().slice(0, 10));
     setDueDate("");
     setInfographeId(appendToOrder?.infographeId ?? "");
-    setOrderEtat(appendToOrder?.etat ?? "en_attente");
+    setPhotographerId(appendToOrder?.photographerId ?? "");
     setOrderRemarque(appendToOrder?.remarque ?? "");
     setMontage(Boolean(appendToOrder?.montage));
     setUrgent(false);
@@ -266,8 +273,10 @@ export default function QuickOrderDrawer({
             channel_id: channelId,
             customer_id: cid,
             commercial_id: me?.id ?? "00000000-0000-4000-8000-000000000001",
+            created_by_account_id: me?.account?.id ?? null,
+            photographer_id: photographerId || null,
             priority: urgent ? "urgent" : "normal",
-            etat: orderEtat,
+            etat: "en_attente",
             notes: orderRemarque.trim() || null,
           })
           .select("id")
@@ -320,18 +329,34 @@ export default function QuickOrderDrawer({
             qty_detail: detail,
             technique: l.technique,
             origin,
-            etat: orderEtat,
+            etat: "en_attente",
             infographe_id: infographeId || null,
             serigraphe_id: origin === "serigraphie" ? l.serigraphe_id || null : null,
-            photographer_id: l.photographer_id || null,
+            photographer_id: photographerId || null,
             design_state: infographeId ? "wip" : "none",
             montage_state: montage ? "montage" : null,
-            remarque: orderRemarque.trim() || null,
+            details: l.details.trim() || null,
+            remarque: l.remarque.trim() || orderRemarque.trim() || null,
             attributes: baseAttrs,
           })
           .select("*")
           .single();
         if (le) throw le;
+
+        if (l.mockup_file) {
+          const safeName = l.mockup_file.name.replace(/\s+/g, "_").replace(/[^a-zA-Z0-9._-]/g, "");
+          const path = `${primaryLine.id}/${Date.now()}-${safeName || "mockup.png"}`;
+          const { error: upErr } = await supabase.storage.from("assets").upload(path, l.mockup_file, { upsert: true });
+          if (!upErr) {
+            const { data: pub } = supabase.storage.from("assets").getPublicUrl(path);
+            await supabase.from("assets").insert({
+              order_line_id: primaryLine.id,
+              kind: "mockup",
+              file_url: pub.publicUrl,
+              uploaded_by: me?.id ?? null,
+            });
+          }
+        }
 
         if (l.external_to) {
           await supabase.from("external_jobs").insert({
@@ -355,13 +380,14 @@ export default function QuickOrderDrawer({
               qty_detail: detail,
               technique: "Sérigraphie",
               origin: "serigraphie",
-              etat: orderEtat,
+              etat: "en_attente",
               infographe_id: infographeId || null,
               serigraphe_id: l.serigraphe_id || null,
-              photographer_id: l.photographer_id || null,
+              photographer_id: photographerId || null,
               design_state: infographeId ? "wip" : "none",
               montage_state: montage ? "montage" : null,
-              remarque: orderRemarque.trim() || null,
+              details: l.details.trim() || null,
+              remarque: l.remarque.trim() || orderRemarque.trim() || null,
               attributes: baseAttrs,
             })
             .select("*")
@@ -378,24 +404,14 @@ export default function QuickOrderDrawer({
             requirements: bomRes.requirements,
             userId: me?.id ?? null,
           });
-          if (orderEtat === "en_cours" || orderEtat === "finie") {
-            await syncAllStockForLineEtat({
-              line: targetLine,
-              newEtat: orderEtat,
-              requirements: bomRes.requirements,
-              userId: me?.id ?? null,
-              isManager: canOverrideStock,
-            });
-          }
         }
       }
 
-      // إشعارات فورية للمعيّنين أو عند إنشاء طلب عاجل
+      // إشعارات فورية للمعيّنين عند إنشاء طلب (لا يُرسل إشعار Vidéographe إلا عند إتمام الطلب كاملاً)
       const notifyTargets = new Set<string>();
       if (infographeId) notifyTargets.add(infographeId);
       valid.forEach((l) => {
         if (l.serigraphe_id) notifyTargets.add(l.serigraphe_id);
-        if (l.photographer_id) notifyTargets.add(l.photographer_id);
       });
       if (notifyTargets.size > 0) {
         fetch("/api/push/send", {
@@ -417,7 +433,7 @@ export default function QuickOrderDrawer({
         setCustomerId(null);
         setDueDate("");
         setInfographeId("");
-        setOrderEtat("en_attente");
+        setPhotographerId("");
         setOrderRemarque("");
         setMontage(false);
         setUrgent(false);
@@ -448,7 +464,7 @@ export default function QuickOrderDrawer({
             <p className="text-[11px] text-slate-400">
               {appendToOrder
                 ? `${appendToOrder.channelName} • ${appendToOrder.date} — ستظهر الأصناف مجمّعة في نفس سطر الزبون`
-                : "بيانات الزبون (Page, Client, Infographe, Etat, Remarque) مرة واحدة، وأسفلها جدول أصنافه"}
+                : "بيانات الزبون (Page, Client, Infographe, Vidéographe, Remarque) مرة واحدة، وأسفلها جدول أصنافه"}
             </p>
           </div>
           <button
@@ -522,15 +538,16 @@ export default function QuickOrderDrawer({
                   </select>
                 </div>
                 <div className="sm:col-span-2">
-                  <label className="mb-1 block text-xs font-semibold text-slate-500">Etat</label>
+                  <label className="mb-1 block text-xs font-semibold text-slate-500">Vidéographe</label>
                   <select
-                    value={orderEtat}
-                    onChange={(e) => setOrderEtat(e.target.value as Etat)}
+                    value={photographerId}
+                    onChange={(e) => setPhotographerId(e.target.value)}
                     className="w-full rounded-xl border border-slate-300 bg-white px-2 py-2 text-xs font-bold"
                   >
-                    <option value="en_attente">En attente</option>
-                    <option value="en_cours">En cours</option>
-                    <option value="finie">Finie</option>
+                    <option value="">— غير محدد —</option>
+                    {photographers.map((u) => (
+                      <option key={u.id} value={u.id}>{u.name}</option>
+                    ))}
                   </select>
                 </div>
                 <div className="sm:col-span-2">
@@ -553,7 +570,7 @@ export default function QuickOrderDrawer({
                 </div>
               </div>
 
-              {/* Remarque + Urgent + منطاج مرة واحدة للزبون */}
+              {/* Remarque + Urgent + Montage مرة واحدة للزبون */}
               <div className="flex flex-wrap items-center gap-2 pt-1">
                 <input
                   value={orderRemarque}
@@ -568,7 +585,7 @@ export default function QuickOrderDrawer({
                     onChange={(e) => setMontage(e.target.checked)}
                     className="accent-rose-600"
                   />
-                  منطاج
+                  Montage
                 </label>
                 <label className="flex cursor-pointer items-center gap-1 rounded-xl border border-red-200 bg-white px-2.5 py-1.5 text-xs font-bold text-red-700">
                   <input
@@ -587,7 +604,7 @@ export default function QuickOrderDrawer({
                     type="button"
                     onClick={() => {
                       setOrderRemarque((r) => (r ? `${r} • ${p}` : p));
-                      if (p === "منطاج") setMontage(true);
+                      if (p === "Montage") setMontage(true);
                       if (p === "Urgent") setUrgent(true);
                     }}
                     className="rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-600 hover:bg-slate-100"
@@ -708,24 +725,65 @@ export default function QuickOrderDrawer({
                       )}
                     </div>
                     <div className="flex items-center justify-end gap-1 sm:col-span-1">
-                      <select
-                        value={l.photographer_id}
-                        onChange={(e) => setLine(i, { photographer_id: e.target.value })}
-                        className="w-full rounded-lg border border-slate-200 bg-slate-50 px-1 py-2 text-[10px]"
-                        title="Video/Photo"
-                      >
-                        <option value="">📷</option>
-                        {photographers.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
-                      </select>
                       {lines.length > 1 && (
                         <button
                           type="button"
                           onClick={() => setLines((ls) => ls.filter((_, x) => x !== i))}
-                          className="rounded-lg bg-rose-50 px-2 py-2 text-xs font-bold text-rose-600 hover:bg-rose-100"
-                          title="حذف"
+                          className="rounded-lg bg-rose-50 px-2.5 py-2 text-xs font-bold text-rose-600 hover:bg-rose-100"
+                          title="حذف الصنف"
                         >
                           ✕
                         </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* تفاصيل إضافية + ملاحظة المنتج + صورة Mockup أولية (اختيارية لكل منتج) */}
+                  <div className="grid items-center gap-2 rounded-lg bg-slate-50/80 p-2 sm:grid-cols-12">
+                    <div className="sm:col-span-5">
+                      <input
+                        value={l.details}
+                        onChange={(e) => setLine(i, { details: e.target.value })}
+                        placeholder="تفاصيل المنتج (مقاس، تشطيب، وجهين...)"
+                        className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px]"
+                      />
+                    </div>
+                    <div className="sm:col-span-4">
+                      <input
+                        value={l.remarque}
+                        onChange={(e) => setLine(i, { remarque: e.target.value })}
+                        placeholder="ملاحظة خاصة بهذا المنتج..."
+                        className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px]"
+                      />
+                    </div>
+                    <div className="flex items-center gap-1.5 sm:col-span-3">
+                      <label className="flex flex-1 cursor-pointer items-center justify-center gap-1 rounded-lg border border-dashed border-indigo-300 bg-white px-2 py-1.5 text-[11px] font-bold text-indigo-700 hover:bg-indigo-50">
+                        <span>{l.mockup_file ? "تغيير Mockup" : "📷 Mockup أولية"}</span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={(e) => {
+                            const f = e.target.files?.[0] ?? null;
+                            if (!f) return;
+                            const url = URL.createObjectURL(f);
+                            setLine(i, { mockup_file: f, mockup_preview: url });
+                            e.target.value = "";
+                          }}
+                        />
+                      </label>
+                      {l.mockup_preview && (
+                        <div className="relative h-8 w-8 shrink-0 overflow-hidden rounded border border-indigo-200 bg-white">
+                          <img src={l.mockup_preview} alt="Mockup" className="h-full w-full object-cover" />
+                          <button
+                            type="button"
+                            onClick={() => setLine(i, { mockup_file: null, mockup_preview: "" })}
+                            className="absolute inset-0 flex items-center justify-center bg-black/50 text-[10px] font-bold text-white opacity-0 hover:opacity-100"
+                            title="إزالة الصورة"
+                          >
+                            ✕
+                          </button>
+                        </div>
                       )}
                     </div>
                   </div>

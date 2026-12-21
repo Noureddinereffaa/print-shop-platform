@@ -77,6 +77,7 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
   const [carriedCount, setCarriedCount] = useState(0);
   const [channels, setChannels] = useState<any[]>([]);
   const [users, setUsers] = useState<any[]>([]);
+  const [accountLabels, setAccountLabels] = useState<Map<string, string>>(new Map());
   const [stockItems, setStockItems] = useState<StockRow[]>([]);
   const [separators, setSeparators] = useState<any[]>([]);
   const [techOptions, setTechOptions] = useState<string[]>([...TECHNIQUES]);
@@ -117,7 +118,7 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
   };
 
   const loadMeta = useCallback(async () => {
-    const [u, ch, us, st, stTech, stEnv, bom] = await Promise.all([
+    const [u, ch, us, st, stTech, stEnv, bom, accRes] = await Promise.all([
       getMe(),
       supabase.from("channels").select("*").eq("active", true).order("name"),
       supabase.from("users").select("id, name, role").eq("active", true).order("name"),
@@ -125,12 +126,16 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
       supabase.from("settings").select("value").eq("key", "techniques").maybeSingle(),
       supabase.from("settings").select("value").eq("key", "envoyer_pour").maybeSingle(),
       loadBomCatalogCache(),
+      fetch("/api/auth/accounts", { cache: "no-store" }).then((r) => (r.ok ? r.json() : { accounts: [] })).catch(() => ({ accounts: [] })),
     ]);
     setMe(u);
     setChannels(ch.data ?? []);
     setUsers(us.data ?? []);
     setStockItems(st);
     setBomCache(bom);
+    const aMap = new Map<string, string>();
+    for (const a of accRes?.accounts ?? []) aMap.set(a.id, a.label);
+    setAccountLabels(aMap);
     if (stTech.data?.value?.options) setTechOptions(stTech.data.value.options);
     if (stEnv.data?.value?.options) setEnvOptions(stEnv.data.value.options);
   }, []);
@@ -138,7 +143,7 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
   const loadRows = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
     const selectStr =
-      "id, order_id, product_id, bom_version_id, article_text, quantite, qty_detail, technique, attributes, etat, design_state, infographe_id, serigraphe_id, photographer_id, remarque, montage_state, parent_line_id, origin, sort_order, created_at, orders!inner(id, order_no, date, due_date, priority, etat, notes, archived, channel_id, customer_id, commercial_id, created_at, customers(name), channels(id, name, color)), assets(id, kind, file_url), external_jobs(id, destination, sent_date, return_date)";
+      "id, order_id, product_id, bom_version_id, article_text, details, quantite, qty_detail, technique, attributes, etat, design_state, infographe_id, serigraphe_id, photographer_id, remarque, montage_state, parent_line_id, origin, sort_order, created_at, orders!inner(id, order_no, date, due_date, priority, etat, notes, archived, channel_id, customer_id, commercial_id, created_by_account_id, photographer_id, created_at, customers(name), channels(id, name, color)), assets(id, kind, file_url), external_jobs(id, destination, sent_date, return_date)";
 
     let combined: any[] = [];
     let carried = 0;
@@ -292,6 +297,7 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
   const canViewPage = !perms || Boolean(origin === "impression" ? perms.view_impression : perms.view_serigraphie);
   const canCreate = !perms || Boolean(perms.create_orders);
   const canEdit = !perms || Boolean(perms.edit_orders);
+  const canEditOthers = !perms || Boolean(me?.is_admin || perms.edit_others_orders);
   const canChangeEtat = !perms || Boolean(perms.change_etat);
   const canComplete = !perms || Boolean(perms.complete_order);
   const canDeleteOrArchive = !perms ? me?.role === "manager" : Boolean(perms.delete_or_archive);
@@ -299,6 +305,14 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
   const canExport = !perms || Boolean(perms.export_csv);
   const canOverrideStock = !perms ? me?.role === "manager" : Boolean(perms.override_stock);
   const allowedChannelIds: string[] | null = me?.allowed_channel_ids ?? null;
+
+  const canModifyOrder = (order: any) => {
+    if (canEditOthers) return true;
+    if (!canEdit) return false;
+    const ownerAccId = order?.created_by_account_id ?? null;
+    if (!ownerAccId) return true;
+    return ownerAccId === me?.account?.id;
+  };
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -317,7 +331,7 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
         if (r.orders?.priority !== "urgent" && !overdue && r.montage_state !== "montage") return false;
       }
       if (q) {
-        const hay = `${r.orders?.order_no ?? ""} ${r.orders?.customers?.name ?? ""} ${r.article_text ?? ""} ${r.remarque ?? ""} ${r.orders?.notes ?? ""} ${r.orders?.channels?.name ?? ""}`.toLowerCase();
+        const hay = `${r.orders?.order_no ?? ""} ${r.orders?.customers?.name ?? ""} ${r.article_text ?? ""} ${r.details ?? ""} ${r.remarque ?? ""} ${r.orders?.notes ?? ""} ${r.orders?.channels?.name ?? ""}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -334,6 +348,7 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
       remarqueText: string;
       hasMontage: boolean;
       infographeId: string;
+      photographerId: string;
       designApproved: boolean;
     }[] = [];
     const byId = new Map<string, any[]>();
@@ -344,6 +359,7 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
     for (const [orderId, orderLines] of Array.from(byId.entries())) {
       const order = orderLines[0].orders;
       const infographeId = orderLines.find((l) => l.infographe_id)?.infographe_id ?? "";
+      const photographerId = order?.photographer_id ?? orderLines.find((l) => l.photographer_id)?.photographer_id ?? "";
       const designApproved = orderLines.some((l) => l.design_state === "approved");
       groups.push({
         orderId,
@@ -354,6 +370,7 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
         remarqueText: summarizeRemarque(order, orderLines),
         hasMontage: orderLines.some((l) => l.montage_state === "montage"),
         infographeId,
+        photographerId,
         designApproved,
       });
     }
@@ -462,7 +479,7 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
       await supabase.from("tasks").update({ status: "started", started_at: new Date().toISOString() }).eq("order_line_id", line.id).eq("status", "open");
     } else if (newEtat === "finie") {
       await supabase.from("tasks").update({ status: "done", finished_at: new Date().toISOString() }).eq("order_line_id", line.id).neq("status", "done");
-      triggerFinishedPush(line);
+      // إشعار Vidéographe يُرسل فقط عند إتمام الطلب كاملاً، وليس لكل منتج منفرد
     }
     setRows((prev) =>
       prev.map((x) => {
@@ -490,12 +507,28 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
     if (toFinishIds.length > 0) {
       await supabase.from("order_lines").update({ etat: "finie" }).in("id", toFinishIds);
       await supabase.from("tasks").update({ status: "done", finished_at: new Date().toISOString() }).in("order_line_id", toFinishIds).neq("status", "done");
-      toFinish.forEach(triggerFinishedPush);
     }
     const { error } = await supabase.from("orders").update({ etat: "finie" }).eq("id", group.orderId);
     if (error) {
       notifyToast(error.message, "err");
       return;
+    }
+    // إرسال إشعار واحد للـ Vidéographe المعيّن للطلب عند إتمام الطلب كاملاً
+    if (group.photographerId) {
+      pushToUsers(
+        [group.photographerId],
+        `جاهز للتصوير (كوموند مكتملة): ${group.order?.customers?.name ?? ""}`,
+        `${group.lines.length} أصناف جاهزة للتصوير`,
+        `order-photo-${group.orderId}`
+      );
+    }
+    if (group.order?.commercial_id && group.order.commercial_id !== group.photographerId) {
+      pushToUsers(
+        [group.order.commercial_id],
+        `الطلب جاهز: ${group.order?.customers?.name ?? ""}`,
+        `تم إتمام الطلب كاملاً (${group.lines.length} أصناف)`,
+        `order-done-${group.orderId}`
+      );
     }
     loadMeta();
     if (month === "active" || group.carried) {
@@ -560,7 +593,28 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
     }
   };
 
-  // تحديث الملاحظة و منطاج لكامل الزبون مرة واحدة
+  const updateOrderPhotographer = async (group: (typeof groupedOrders)[number], photogId: string) => {
+    const clean = photogId || null;
+    const lineIds = group.lines.map((l) => l.id);
+    const [{ error: oe }] = await Promise.all([
+      supabase.from("orders").update({ photographer_id: clean }).eq("id", group.orderId),
+      supabase.from("order_lines").update({ photographer_id: clean }).in("id", lineIds),
+    ]);
+    if (oe) {
+      notifyToast(oe.message, "err");
+      return;
+    }
+    setRows((prev) =>
+      prev.map((x) =>
+        x.order_id === group.orderId
+          ? { ...x, photographer_id: clean, orders: { ...x.orders, photographer_id: clean } }
+          : x
+      )
+    );
+    notifyToast(clean ? `تم تعيين Vidéographe: ${userMap.get(clean)?.name}` : "تم إلغاء تعيين Vidéographe");
+  };
+
+  // تحديث الملاحظة و Montage لكامل الزبون مرة واحدة
   const updateOrderRemarque = async (group: (typeof groupedOrders)[number], text: string) => {
     const clean = text.trim() || null;
     const lineIds = group.lines.map((l) => l.id);
@@ -849,7 +903,7 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
             onClick={() => setOnlyUrgent((v) => !v)}
             className={"rounded-xl border px-3 py-1.5 text-xs font-bold " + (onlyUrgent ? "border-red-600 bg-red-600 text-white" : "border-slate-200 bg-slate-50 text-red-700")}
           >
-            🔥 عاجل / منطاج
+            🔥 عاجل / Montage
           </button>
         </div>
 
@@ -951,6 +1005,8 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
                   const orderClosed = g.order?.etat === "finie" || g.order?.etat === "annule";
                   const activeLines = g.lines.filter((l) => l.etat !== "annule");
                   const allLinesFinie = activeLines.length > 0 && activeLines.every((l) => l.etat === "finie");
+                  const editableOrder = canModifyOrder(g.order);
+                  const ownerLabel = g.order?.created_by_account_id ? accountLabels.get(g.order.created_by_account_id) : null;
 
                   return g.lines.map((r, lineIdx) => {
                     const isFirst = lineIdx === 0;
@@ -1032,11 +1088,16 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
                         {isFirst && (
                           <td rowSpan={span} className={`border-l border-slate-200 px-1.5 py-1.5 align-top ${zebra}`}>
                             <div className="break-words text-[11px] font-extrabold leading-snug text-slate-900">{g.order?.customers?.name}</div>
+                            {!editableOrder && ownerLabel && (
+                              <div className="mt-0.5 inline-flex items-center gap-1 rounded bg-slate-100 px-1.5 py-0.5 text-[9px] font-bold text-slate-500">
+                                🔒 {ownerLabel}
+                              </div>
+                            )}
                             <div className="mt-1 flex flex-wrap items-center gap-1">
                               <span className="rounded bg-slate-200/80 px-1.5 py-0.5 text-[9px] font-bold text-slate-700">
                                 {g.etatSummary.doneCount}/{g.etatSummary.totalCount} منتهي
                               </span>
-                              {canCreate && (
+                              {canCreate && editableOrder && (
                                 <button
                                   onClick={() => {
                                     setAppendTarget({
@@ -1045,6 +1106,7 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
                                       channelName: ch?.name ?? "",
                                       date: g.order?.date ?? "",
                                       infographeId: g.infographeId,
+                                      photographerId: g.photographerId,
                                       etat: groupEtat,
                                       remarque: g.remarqueText,
                                       montage: g.hasMontage,
@@ -1056,7 +1118,7 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
                                   + صنف
                                 </button>
                               )}
-                              {canDeleteOrArchive && (
+                              {canDeleteOrArchive && editableOrder && (
                                 <button
                                   onClick={() => archiveOrder(g)}
                                   className="rounded px-1 py-0.5 text-[9px] text-slate-300 hover:bg-rose-50 hover:text-rose-600"
@@ -1161,9 +1223,9 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
                           </td>
                         )}
 
-                        {/* Article (قابل للتعديل السريع بالنقر) */}
+                        {/* Article (قابل للتعديل السريع بالنقر + التفاصيل والملاحظة الخاصة بالمنتج) */}
                         <td className="px-2 py-1.5 align-top">
-                          {editArtId === r.id ? (
+                          {editArtId === r.id && editableOrder ? (
                             <input
                               autoFocus
                               value={editArtVal}
@@ -1182,11 +1244,21 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
                             />
                           ) : (
                             <div
-                              onClick={() => { setEditArtId(r.id); setEditArtVal(r.article_text ?? ""); }}
-                              className={"cursor-pointer break-words text-[11px] font-semibold leading-snug text-slate-900 hover:text-rose-600 " + (r.etat === "annule" ? "line-through" : "")}
-                              title="اضغط لتعديل الصنف"
+                              onClick={() => { if (editableOrder) { setEditArtId(r.id); setEditArtVal(r.article_text ?? ""); } }}
+                              className={"break-words text-[11px] font-semibold leading-snug text-slate-900 " + (editableOrder ? "cursor-pointer hover:text-rose-600 " : "") + (r.etat === "annule" ? "line-through" : "")}
+                              title={editableOrder ? "اضغط لتعديل الصنف" : "عرض فقط"}
                             >
                               {r.article_text}
+                            </div>
+                          )}
+                          {r.details && (
+                            <div className="mt-0.5 break-words text-[10px] text-slate-500">
+                              <span className="font-bold text-slate-600">تفاصيل:</span> {r.details}
+                            </div>
+                          )}
+                          {r.remarque && r.remarque !== g.order?.notes && (
+                            <div className="mt-0.5 break-words text-[10px] text-indigo-700">
+                              <span className="font-bold">ملاحظة:</span> {r.remarque}
                             </div>
                           )}
                           {bomReqs.length > 0 ? (
@@ -1323,13 +1395,14 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
                           <td rowSpan={span} className={`border-l border-slate-200 px-1.5 py-1.5 align-top ${zebra}`}>
                             <div className="flex items-start gap-1">
                               <button
+                                disabled={!editableOrder}
                                 onClick={() => toggleOrderMontage(g)}
-                                className={"shrink-0 rounded px-1 py-0.5 text-[9px] font-bold " + (g.hasMontage ? "bg-red-600 text-white" : "bg-slate-100 text-slate-400 hover:text-red-600")}
-                                title="تبديل حالة منطاج للطلب"
+                                className={"shrink-0 rounded px-1 py-0.5 text-[9px] font-bold disabled:opacity-60 " + (g.hasMontage ? "bg-red-600 text-white" : "bg-slate-100 text-slate-400 hover:text-red-600")}
+                                title="تبديل حالة Montage للطلب"
                               >
-                                منطاج
+                                Montage
                               </button>
-                              {editRemOrderId === g.orderId ? (
+                              {editRemOrderId === g.orderId && editableOrder ? (
                                 <input
                                   autoFocus
                                   value={editRemVal}
@@ -1348,9 +1421,10 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
                                 />
                               ) : (
                                 <button
+                                  disabled={!editableOrder}
                                   onClick={() => { setEditRemOrderId(g.orderId); setEditRemVal(g.remarqueText); }}
-                                  className="min-w-0 break-words text-right text-[10px] leading-snug text-slate-600 hover:text-rose-600"
-                                  title="اضغط لتعديل الملاحظة"
+                                  className="min-w-0 break-words text-right text-[10px] leading-snug text-slate-600 hover:text-rose-600 disabled:hover:text-slate-600"
+                                  title={editableOrder ? "اضغط لتعديل الملاحظة" : "عرض فقط"}
                                 >
                                   {g.remarqueText || <span className="text-slate-300">+ ملاحظة</span>}
                                 </button>
@@ -1359,38 +1433,31 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
                           </td>
                         )}
 
-                        {/* Video / Photo (per item) */}
+                        {/* Vidéographe (مرة واحدة للطلب كاملاً) + مرفقات كل منتج */}
                         <td className="px-1 py-1.5 align-top">
-                          <div className="flex items-center gap-0.5">
+                          {isFirst && (
                             <select
-                              value={r.photographer_id ?? ""}
-                              onChange={async (e) => {
-                                const uid = e.target.value || null;
-                                await patchLine(r.id, { photographer_id: uid });
-                                if (uid) {
-                                  pushToUsers(
-                                    [uid],
-                                    `مهمة تصوير: ${g.order?.customers?.name ?? ""}`,
-                                    `${r.article_text} (×${r.qty_detail ?? r.quantite})`,
-                                    `assign-photo-${r.id}`
-                                  );
-                                }
-                              }}
-                              className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-1 py-1 text-[10px]"
+                              disabled={!editableOrder}
+                              value={g.photographerId}
+                              onChange={(e) => updateOrderPhotographer(g, e.target.value)}
+                              className="mb-1 w-full rounded-lg border border-slate-200 bg-white px-1 py-0.5 text-[10px] font-bold text-slate-700 disabled:opacity-60"
+                              title="Vidéographe للطلب كاملاً"
                             >
-                              <option value="">—</option>
+                              <option value="">Vidéographe: —</option>
                               {photographers.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
                             </select>
+                          )}
+                          <div className="flex items-center gap-0.5">
                             {photos.length > 0 && (
                               <button
                                 onClick={() => setPhotoModal(r)}
-                                className="shrink-0 rounded bg-indigo-50 px-1 py-0.5 text-[10px] font-bold text-indigo-700 hover:bg-indigo-100"
-                                title="معاينة الصور"
+                                className="shrink-0 rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold text-indigo-700 hover:bg-indigo-100"
+                                title="معاينة المرفقات / Mockup"
                               >
                                 📷{photos.length}
                               </button>
                             )}
-                            {canUpload && (
+                            {canUpload && editableOrder && (
                               <button
                                 onClick={() => triggerPhotoUpload(r.id)}
                                 className="shrink-0 rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] font-bold text-slate-600 hover:border-rose-400 hover:text-rose-600"
@@ -1441,7 +1508,7 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
                       <span className="font-mono text-[10px] text-slate-400">{g.order?.date}</span>
                     </div>
 
-                    {/* Infographe + منطاج + إتمام الطلب مرة واحدة للزبون على الهاتف */}
+                    {/* Infographe + Montage + إتمام الطلب مرة واحدة للزبون على الهاتف */}
                     <div className="flex flex-wrap items-center gap-1.5">
                       <select
                         value={g.infographeId}
@@ -1455,7 +1522,7 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
                         onClick={() => toggleOrderMontage(g)}
                         className={"rounded-lg px-2 py-1 text-[10px] font-bold " + (g.hasMontage ? "bg-red-600 text-white" : "border border-slate-200 bg-white text-slate-500")}
                       >
-                        منطاج
+                        Montage
                       </button>
                       {!orderClosed ? (
                         <button

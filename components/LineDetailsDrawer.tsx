@@ -84,6 +84,9 @@ export default function LineDetailsDrawer({
   if (!target) return null;
 
   const { order, line } = target;
+  const canEditOthers = !me?.permissions || Boolean(me?.is_admin || me.permissions.edit_others_orders);
+  const canModify = canEditOthers || !order?.created_by_account_id || order.created_by_account_id === me?.account?.id;
+  const canDelete = !me?.permissions ? me?.role === "manager" : Boolean(me.permissions.delete_or_archive);
   const bomReqs = bomCache
     ? computeBomRequirements({
         cache: bomCache,
@@ -288,15 +291,25 @@ export default function LineDetailsDrawer({
               className="w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs"
             />
             <div className="flex flex-wrap gap-2">
-              <button onClick={saveOrderMeta} className="rounded-xl bg-slate-900 px-3 py-1.5 text-xs font-bold text-white">
-                حفظ التعديلات
-              </button>
-              <button onClick={duplicateOrder} className="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-100">
-                ↻ إعادة طلب اليوم
-              </button>
-              <button onClick={deleteSingleLine} className="mr-auto rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-700 hover:bg-rose-100">
-                🗑 حذف هذا الصنف
-              </button>
+              {canModify ? (
+                <>
+                  <button onClick={saveOrderMeta} className="rounded-xl bg-slate-900 px-3 py-1.5 text-xs font-bold text-white">
+                    حفظ التعديلات
+                  </button>
+                  <button onClick={duplicateOrder} className="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-100">
+                    ↻ إعادة طلب اليوم
+                  </button>
+                </>
+              ) : (
+                <span className="rounded-lg bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-800">
+                  🔒 طلب تابع لحساب آخر — عرض فقط
+                </span>
+              )}
+              {canDelete && canModify && (
+                <button onClick={deleteSingleLine} className="mr-auto rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-700 hover:bg-rose-100">
+                  🗑 حذف هذا الصنف
+                </button>
+              )}
             </div>
           </section>
 
