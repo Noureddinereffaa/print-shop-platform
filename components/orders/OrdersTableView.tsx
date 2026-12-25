@@ -1,0 +1,536 @@
+"use client";
+import { supabase } from "@/lib/supabase";
+import { computeBomRequirements } from "@/lib/bomEngine";
+import { Etat, ETAT_ROW_BG, ETAT_STYLE, fmtNum, matchStockBag, parseQtyInput } from "@/lib/shop";
+import { OrderSheetController } from "@/components/orders/useOrderSheet";
+
+export default function OrdersTableView({ sheet, visibleGroups }: { sheet: OrderSheetController; visibleGroups: any[] }) {
+  const {
+    origin,
+    accountLabels, stockItems, bomCache, techOptions, envOptions,
+    infographes, serigraphes, photographers,
+    canCreate, canChangeEtat, canComplete, canDeleteOrArchive, canUpload, canModifyOrder,
+    updateLineEtat, completeWholeOrder, reopenOrder, updateOrderInfographe, toggleOrderDesignApproved,
+    updateOrderPhotographer, updateOrderRemarque, toggleOrderMontage, patchLine, toggleUrgent,
+    archiveOrder, moveQueue, pushToUsers, triggerPhotoUpload, notifyToast,
+    editArtId, setEditArtId, editArtVal, setEditArtVal,
+    editQtyId, setEditQtyId, editQtyVal, setEditQtyVal,
+    editRemOrderId, setEditRemOrderId, editRemVal, setEditRemVal,
+    setPhotoModal, setDetailsTarget, setAppendTarget, setDrawerOpen,
+  } = sheet;
+
+  return (
+    <>
+          {/* جدول سطح المكتب: كل زبون صف واحد موحد في Date/Page/Client/Infographe/Etat/Remarque */}
+          <div className="hidden overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm lg:block">
+            <table className="w-full table-fixed border-collapse text-right text-[11px]">
+              <thead>
+                <tr className="border-b border-slate-200 bg-slate-900 text-[11px] text-white">
+                  {origin === "serigraphie" && <th className="w-[32px] px-1 py-2 text-center">#</th>}
+                  <th className="w-[78px] px-1.5 py-2">Date</th>
+                  <th className="w-[92px] px-1.5 py-2">Page</th>
+                  <th className="w-[132px] px-1.5 py-2">Client</th>
+                  <th className="w-[86px] px-1 py-2">Infographe</th>
+                  {origin === "impression" && <th className="w-[92px] px-1.5 py-2">Déstiner à</th>}
+                  <th className="px-2 py-2">Article</th>
+                  <th className="w-[58px] px-1 py-2 text-center">Qté</th>
+                  {origin === "impression" ? (
+                    <th className="w-[84px] px-1 py-2">Envoyer</th>
+                  ) : (
+                    <th className="w-[82px] px-1 py-2">Sérigraphe</th>
+                  )}
+                  <th className="w-[92px] px-1 py-2">Etat</th>
+                  <th className="w-[138px] px-1.5 py-2">Remarque</th>
+                  <th className="w-[112px] px-1.5 py-2">Photo</th>
+                </tr>
+              </thead>
+              <tbody>
+                {visibleGroups.map((g, groupIdx) => {
+                  const ch = g.order?.channels;
+                  const isUrgent = g.order?.priority === "urgent";
+                  const span = g.lines.length;
+                  const zebra = groupIdx % 2 === 1 ? "bg-slate-50/40" : "bg-white";
+                  const groupEtat = g.etatSummary.etat;
+                  const orderClosed = g.order?.etat === "finie" || g.order?.etat === "annule";
+                  const activeLines = g.lines.filter((l) => l.etat !== "annule");
+                  const allLinesFinie = activeLines.length > 0 && activeLines.every((l) => l.etat === "finie");
+                  const editableOrder = canModifyOrder(g.order);
+                  const ownerLabel = g.order?.created_by_account_id ? accountLabels.get(g.order.created_by_account_id) : null;
+
+                  return g.lines.map((r, lineIdx) => {
+                    const isFirst = lineIdx === 0;
+                    const photos = (r.assets ?? []).filter((a: any) => ["photo", "mockup", "bat", "video"].includes(a.kind));
+                    const envDest = r.external_jobs?.[0]?.destination ?? r.attributes?.envoyer_pour ?? "";
+                    const matchedBag =
+                      origin === "serigraphie"
+                        ? stockItems.find((s) => s.id === r.attributes?.stock_item_id) ??
+                          matchStockBag(stockItems, r.article_text, r.attributes?.sac)
+                        : null;
+                    const bomReqs =
+                      bomCache && r.etat !== "finie" && r.etat !== "annule"
+                        ? computeBomRequirements({
+                            cache: bomCache,
+                            stockItems,
+                            productId: r.product_id,
+                            articleText: r.article_text,
+                            quantite: Number(r.quantite ?? 0),
+                            technique: r.technique ?? (origin === "serigraphie" ? "Sérigraphie" : "Impression"),
+                            sacSpecs: r.attributes?.sac,
+                            explicitStockItemId: r.attributes?.stock_item_id,
+                          }).requirements
+                        : [];
+
+                    return (
+                      <tr
+                        key={r.id}
+                        className={
+                          (isFirst ? "border-t-2 border-slate-300 " : "border-t border-slate-100 ") +
+                          "transition hover:bg-slate-50/90 " +
+                          (ETAT_ROW_BG[r.etat as Etat] ?? "")
+                        }
+                      >
+                        {origin === "serigraphie" && (
+                          <td className="px-1 py-1.5 text-center align-top">
+                            <div className="flex flex-col items-center">
+                              <button onClick={() => moveQueue(r.id, -1)} className="text-[10px] leading-none text-slate-400 hover:text-rose-600" title="أعلى">▲</button>
+                              <button onClick={() => moveQueue(r.id, 1)} className="text-[10px] leading-none text-slate-400 hover:text-rose-600" title="أسفل">▼</button>
+                            </div>
+                          </td>
+                        )}
+
+                        {/* Date (مرة واحدة للزبون) */}
+                        {isFirst && (
+                          <td rowSpan={span} className={`border-l border-slate-200 px-1.5 py-1.5 align-top ${zebra}`}>
+                            <div className="font-mono text-[10px] font-bold text-slate-700">{g.order?.date?.slice(2)}</div>
+                            <div className="mt-0.5 flex flex-wrap gap-0.5">
+                              {g.carried && <span className="rounded bg-amber-100 px-1 py-0.5 text-[9px] font-bold text-amber-800">مُرحَّل</span>}
+                              {g.order?.due_date && (
+                                <span className="rounded bg-slate-100 px-1 py-0.5 text-[9px] font-semibold text-slate-600">
+                                  {g.order.due_date.slice(5)}
+                                </span>
+                              )}
+                              <button
+                                onClick={() => toggleUrgent(g.orderId, g.order?.priority)}
+                                className={"rounded px-1 py-0.5 text-[9px] font-bold " + (isUrgent ? "bg-red-600 text-white" : "bg-slate-100 text-slate-400 hover:text-red-600")}
+                                title="تبديل عاجل"
+                              >
+                                {isUrgent ? "Urgent" : "عادي"}
+                              </button>
+                            </div>
+                          </td>
+                        )}
+
+                        {/* Page (مرة واحدة للزبون) */}
+                        {isFirst && (
+                          <td rowSpan={span} className={`border-l border-slate-200 px-1.5 py-1.5 align-top ${zebra}`}>
+                            <span
+                              className="inline-block max-w-full truncate rounded-full px-2 py-0.5 text-[10px] font-bold text-white"
+                              style={{ background: ch?.color ?? "#64748b" }}
+                              title={ch?.name ?? ""}
+                            >
+                              {ch?.name ?? "—"}
+                            </span>
+                          </td>
+                        )}
+
+                        {/* Client (مرة واحدة للزبون + إتمام الطلب كاملاً) */}
+                        {isFirst && (
+                          <td rowSpan={span} className={`border-l border-slate-200 px-1.5 py-1.5 align-top ${zebra}`}>
+                            <div className="break-words text-[11px] font-extrabold leading-snug text-slate-900">{g.order?.customers?.name}</div>
+                            {!editableOrder && ownerLabel && (
+                              <div className="mt-0.5 inline-flex items-center gap-1 rounded bg-slate-100 px-1.5 py-0.5 text-[9px] font-bold text-slate-500">
+                                🔒 {ownerLabel}
+                              </div>
+                            )}
+                            <div className="mt-1 flex flex-wrap items-center gap-1">
+                              <span className="rounded bg-slate-200/80 px-1.5 py-0.5 text-[9px] font-bold text-slate-700">
+                                {g.etatSummary.doneCount}/{g.etatSummary.totalCount} منتهي
+                              </span>
+                              {canCreate && editableOrder && (
+                                <button
+                                  onClick={() => {
+                                    setAppendTarget({
+                                      orderId: g.orderId,
+                                      customerName: g.order?.customers?.name ?? "",
+                                      channelName: ch?.name ?? "",
+                                      date: g.order?.date ?? "",
+                                      infographeId: g.infographeId,
+                                      photographerId: g.photographerId,
+                                      etat: groupEtat,
+                                      remarque: g.remarqueText,
+                                      montage: g.hasMontage,
+                                    });
+                                    setDrawerOpen(true);
+                                  }}
+                                  className="rounded border border-dashed border-slate-300 px-1.5 py-0.5 text-[9px] font-bold text-slate-600 hover:border-rose-400 hover:text-rose-600"
+                                >
+                                  + صنف
+                                </button>
+                              )}
+                              {canDeleteOrArchive && editableOrder && (
+                                <button
+                                  onClick={() => archiveOrder(g)}
+                                  className="rounded px-1 py-0.5 text-[9px] text-slate-300 hover:bg-rose-50 hover:text-rose-600"
+                                  title="أرشفة الطلب"
+                                >
+                                  ✕
+                                </button>
+                              )}
+                            </div>
+                            <div className="mt-1">
+                              {!orderClosed ? (
+                                canComplete && (
+                                  <button
+                                    onClick={() => completeWholeOrder(g)}
+                                    className={
+                                      "w-full rounded-lg px-1.5 py-1 text-[9px] font-extrabold transition " +
+                                      (allLinesFinie
+                                        ? "bg-emerald-600 text-white shadow-sm hover:bg-emerald-700"
+                                        : "border border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100")
+                                    }
+                                    title="إنهاء طلب الزبون كاملاً وإغلاقه"
+                                  >
+                                    {allLinesFinie ? "✓ إتمام الطلب كاملاً" : "✓ إتمام الكل"}
+                                  </button>
+                                )
+                              ) : (
+                                <div className="flex items-center justify-between gap-1 rounded-lg bg-emerald-50 px-1.5 py-0.5 text-[9px] font-bold text-emerald-700">
+                                  <span>مكتمل ✓</span>
+                                  {canComplete && (
+                                    <button onClick={() => reopenOrder(g)} className="text-slate-400 hover:text-rose-600" title="إعادة فتح">
+                                      ↺
+                                    </button>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                          </td>
+                        )}
+
+                        {/* Infographe (مرة واحدة للزبون + شارة BAT) */}
+                        {isFirst && (
+                          <td rowSpan={span} className={`border-l border-slate-200 px-1 py-1.5 align-top ${zebra}`}>
+                            <select
+                              value={g.infographeId}
+                              onChange={(e) => updateOrderInfographe(g, e.target.value)}
+                              className="w-full rounded-lg border border-slate-200 bg-white px-1 py-1 text-[10px] font-semibold text-slate-700"
+                            >
+                              <option value="">—</option>
+                              {infographes.map((u) => (
+                                <option key={u.id} value={u.id}>{u.name}</option>
+                              ))}
+                            </select>
+                            {g.infographeId && (
+                              <button
+                                onClick={() => toggleOrderDesignApproved(g)}
+                                className={"mt-1 w-full rounded px-1 py-0.5 text-[9px] font-bold " + (g.designApproved ? "bg-emerald-100 text-emerald-800" : "bg-slate-100 text-slate-500 hover:bg-emerald-50")}
+                                title="تأكيد جاهزية التصميم BAT"
+                              >
+                                {g.designApproved ? "BAT ✓" : "تصميم…"}
+                              </button>
+                            )}
+                          </td>
+                        )}
+
+                        {/* Déstiner à (Impression only - per item) */}
+                        {origin === "impression" && (
+                          <td className="px-1 py-1.5 align-top">
+                            <select
+                              value={r.technique}
+                              onChange={async (e) => {
+                                const t = e.target.value;
+                                await patchLine(r.id, { technique: t });
+                                if (t === "Sérigraphie") {
+                                  const { data: existingChild } = await supabase
+                                    .from("order_lines")
+                                    .select("id")
+                                    .eq("parent_line_id", r.id)
+                                    .maybeSingle();
+                                  if (!existingChild) {
+                                    await supabase.from("order_lines").insert({
+                                      order_id: r.order_id,
+                                      parent_line_id: r.id,
+                                      article_text: r.article_text,
+                                      quantite: r.quantite,
+                                      qty_detail: r.qty_detail,
+                                      technique: "Sérigraphie",
+                                      origin: "serigraphie",
+                                      etat: r.etat,
+                                      infographe_id: r.infographe_id,
+                                      photographer_id: r.photographer_id,
+                                      remarque: r.remarque,
+                                      montage_state: r.montage_state,
+                                    });
+                                    notifyToast("تم إرسال الصنف تلقائياً لصفحة Sérigraphie ✓");
+                                  }
+                                }
+                              }}
+                              className={"w-full rounded-md border px-1 py-0.5 text-[10px] font-bold " + (r.technique === "Sérigraphie" ? "border-pink-200 bg-pink-50 text-pink-800" : "border-slate-200 bg-slate-50 text-slate-700")}
+                            >
+                              {techOptions.map((t) => <option key={t} value={t}>{t}</option>)}
+                            </select>
+                          </td>
+                        )}
+
+                        {/* Article (قابل للتعديل السريع بالنقر + التفاصيل والملاحظة الخاصة بالمنتج) */}
+                        <td className="px-2 py-1.5 align-top">
+                          {editArtId === r.id && editableOrder ? (
+                            <input
+                              autoFocus
+                              value={editArtVal}
+                              onChange={(e) => setEditArtVal(e.target.value)}
+                              onBlur={async () => {
+                                if (editArtVal.trim()) await patchLine(r.id, { article_text: editArtVal.trim() });
+                                setEditArtId(null);
+                              }}
+                              onKeyDown={async (e) => {
+                                if (e.key === "Enter") {
+                                  if (editArtVal.trim()) await patchLine(r.id, { article_text: editArtVal.trim() });
+                                  setEditArtId(null);
+                                }
+                              }}
+                              className="w-full rounded border border-rose-400 px-1.5 py-0.5 text-[11px]"
+                            />
+                          ) : (
+                            <div
+                              onClick={() => { if (editableOrder) { setEditArtId(r.id); setEditArtVal(r.article_text ?? ""); } }}
+                              className={"break-words text-[11px] font-semibold leading-snug text-slate-900 " + (editableOrder ? "cursor-pointer hover:text-rose-600 " : "") + (r.etat === "annule" ? "line-through" : "")}
+                              title={editableOrder ? "اضغط لتعديل الصنف" : "عرض فقط"}
+                            >
+                              {r.article_text}
+                            </div>
+                          )}
+                          {r.details && (
+                            <div className="mt-0.5 break-words text-[10px] text-slate-500">
+                              <span className="font-bold text-slate-600">تفاصيل:</span> {r.details}
+                            </div>
+                          )}
+                          {r.remarque && r.remarque !== g.order?.notes && (
+                            <div className="mt-0.5 break-words text-[10px] text-indigo-700">
+                              <span className="font-bold">ملاحظة:</span> {r.remarque}
+                            </div>
+                          )}
+                          {bomReqs.length > 0 ? (
+                            <div className="mt-1 flex flex-wrap gap-1">
+                              {bomReqs.slice(0, 3).map((b) => {
+                                const low = b.on_hand < b.need || b.shortage > 0;
+                                return (
+                                  <span
+                                    key={b.stock_item_id}
+                                    className={
+                                      "inline-flex items-center gap-0.5 rounded px-1 py-0.5 text-[9px] font-bold " +
+                                      (low ? "bg-red-100 text-red-700" : "bg-emerald-50 text-emerald-700")
+                                    }
+                                    title={`${b.stock_item_name}: مطلوب ${fmtNum(b.need)} ${b.unit} • متوفر ${fmtNum(b.on_hand)}`}
+                                  >
+                                    {b.stock_item_name.split("(")[0].trim()}: {fmtNum(b.need)}/{fmtNum(b.on_hand)}
+                                  </span>
+                                );
+                              })}
+                            </div>
+                          ) : (
+                            origin === "serigraphie" && matchedBag && r.etat !== "finie" && r.etat !== "annule" && (
+                              <div
+                                className={
+                                  "mt-1 inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[9px] font-bold " +
+                                  (matchedBag.on_hand >= Number(r.quantite)
+                                    ? "bg-emerald-50 text-emerald-700"
+                                    : "bg-red-100 text-red-700")
+                                }
+                              >
+                                <span>{matchedBag.name}:</span>
+                                <span>{fmtNum(matchedBag.on_hand)} متاح</span>
+                              </div>
+                            )
+                          )}
+                        </td>
+
+                        {/* Quantité (قابل للتعديل السريع بالنقر) */}
+                        <td className="px-1 py-1.5 text-center align-top">
+                          {editQtyId === r.id ? (
+                            <input
+                              autoFocus
+                              value={editQtyVal}
+                              onChange={(e) => setEditQtyVal(e.target.value)}
+                              onBlur={async () => {
+                                const { qty, detail } = parseQtyInput(editQtyVal);
+                                await patchLine(r.id, { quantite: qty, qty_detail: detail });
+                                setEditQtyId(null);
+                              }}
+                              onKeyDown={async (e) => {
+                                if (e.key === "Enter") {
+                                  const { qty, detail } = parseQtyInput(editQtyVal);
+                                  await patchLine(r.id, { quantite: qty, qty_detail: detail });
+                                  setEditQtyId(null);
+                                }
+                              }}
+                              className="w-full rounded border border-rose-400 px-1 py-0.5 text-center text-[10px]"
+                            />
+                          ) : (
+                            <button
+                              onClick={() => { setEditQtyId(r.id); setEditQtyVal(String(r.qty_detail ?? r.quantite)); }}
+                              className="inline-block max-w-full truncate rounded-md bg-slate-900 px-1.5 py-0.5 font-mono text-[10px] font-bold text-white hover:bg-rose-600"
+                              title="اضغط لتعديل الكمية"
+                            >
+                              {r.qty_detail === "غير محدد" ? "—" : (r.qty_detail ?? fmtNum(r.quantite))}
+                            </button>
+                          )}
+                        </td>
+
+                        {/* Envoyer pour / Sérigraphe */}
+                        {origin === "impression" ? (
+                          <td className="px-1 py-1.5 align-top">
+                            <select
+                              value={envDest}
+                              onChange={async (e) => {
+                                const v = e.target.value;
+                                const nextAttrs = { ...(r.attributes ?? {}), envoyer_pour: v || undefined };
+                                await patchLine(r.id, { attributes: nextAttrs });
+                                if (v) {
+                                  await supabase.from("external_jobs").insert({
+                                    order_line_id: r.id,
+                                    destination: v,
+                                    sent_date: new Date().toISOString().slice(0, 10),
+                                  });
+                                }
+                              }}
+                              className="w-full rounded-lg border border-slate-200 bg-white px-1 py-1 text-[10px]"
+                            >
+                              <option value="">داخلي</option>
+                              {envOptions.map((o) => <option key={o} value={o}>{o}</option>)}
+                            </select>
+                          </td>
+                        ) : (
+                          <td className="px-1 py-1.5 align-top">
+                            <select
+                              value={r.serigraphe_id ?? ""}
+                              onChange={async (e) => {
+                                const uid = e.target.value || null;
+                                await patchLine(r.id, { serigraphe_id: uid });
+                                if (uid) {
+                                  pushToUsers(
+                                    [uid],
+                                    `تعيين سيريغرافي: ${g.order?.customers?.name ?? ""}`,
+                                    `${r.article_text} (×${r.qty_detail ?? r.quantite})`,
+                                    `assign-ser-${r.id}`
+                                  );
+                                }
+                              }}
+                              className="w-full rounded-lg border border-slate-200 bg-white px-1 py-1 text-[10px] font-bold text-slate-800"
+                            >
+                              <option value="">—</option>
+                              {serigraphes.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+                            </select>
+                          </td>
+                        )}
+
+                        {/* Etat (لكل منتج على حدة) */}
+                        <td className="px-1 py-1.5 align-top">
+                          <select
+                            disabled={!canChangeEtat}
+                            value={r.etat}
+                            onChange={(e) => updateLineEtat(r, e.target.value as Etat)}
+                            className={"w-full rounded-full border px-1.5 py-0.5 text-[10px] font-bold outline-none disabled:opacity-70 " + ETAT_STYLE[r.etat as Etat]}
+                          >
+                            <option value="en_attente">En attente</option>
+                            <option value="en_cours">En cours</option>
+                            <option value="finie">Finie</option>
+                            <option value="annule">Annulé</option>
+                          </select>
+                        </td>
+
+                        {/* Remarque + Montage (مرة واحدة للزبون) */}
+                        {isFirst && (
+                          <td rowSpan={span} className={`border-l border-slate-200 px-1.5 py-1.5 align-top ${zebra}`}>
+                            <div className="flex items-start gap-1">
+                              <button
+                                disabled={!editableOrder}
+                                onClick={() => toggleOrderMontage(g)}
+                                className={"shrink-0 rounded px-1 py-0.5 text-[9px] font-bold disabled:opacity-60 " + (g.hasMontage ? "bg-red-600 text-white" : "bg-slate-100 text-slate-400 hover:text-red-600")}
+                                title="تبديل حالة Montage للطلب"
+                              >
+                                Montage
+                              </button>
+                              {editRemOrderId === g.orderId && editableOrder ? (
+                                <input
+                                  autoFocus
+                                  value={editRemVal}
+                                  onChange={(e) => setEditRemVal(e.target.value)}
+                                  onBlur={async () => {
+                                    await updateOrderRemarque(g, editRemVal);
+                                    setEditRemOrderId(null);
+                                  }}
+                                  onKeyDown={async (e) => {
+                                    if (e.key === "Enter") {
+                                      await updateOrderRemarque(g, editRemVal);
+                                      setEditRemOrderId(null);
+                                    }
+                                  }}
+                                  className="w-full rounded border border-rose-400 px-1 py-0.5 text-[10px]"
+                                />
+                              ) : (
+                                <button
+                                  disabled={!editableOrder}
+                                  onClick={() => { setEditRemOrderId(g.orderId); setEditRemVal(g.remarqueText); }}
+                                  className="min-w-0 break-words text-right text-[10px] leading-snug text-slate-600 hover:text-rose-600 disabled:hover:text-slate-600"
+                                  title={editableOrder ? "اضغط لتعديل الملاحظة" : "عرض فقط"}
+                                >
+                                  {g.remarqueText || <span className="text-slate-300">+ ملاحظة</span>}
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        )}
+
+                        {/* Vidéographe (مرة واحدة للطلب كاملاً) + مرفقات كل منتج */}
+                        <td className="px-1 py-1.5 align-top">
+                          {isFirst && (
+                            <select
+                              disabled={!editableOrder}
+                              value={g.photographerId}
+                              onChange={(e) => updateOrderPhotographer(g, e.target.value)}
+                              className="mb-1 w-full rounded-lg border border-slate-200 bg-white px-1 py-0.5 text-[10px] font-bold text-slate-700 disabled:opacity-60"
+                              title="Vidéographe للطلب كاملاً"
+                            >
+                              <option value="">Vidéographe: —</option>
+                              {photographers.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+                            </select>
+                          )}
+                          <div className="flex items-center gap-0.5">
+                            {photos.length > 0 && (
+                              <button
+                                onClick={() => setPhotoModal(r)}
+                                className="shrink-0 rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold text-indigo-700 hover:bg-indigo-100"
+                                title="معاينة المرفقات / Mockup"
+                              >
+                                📷{photos.length}
+                              </button>
+                            )}
+                            {canUpload && editableOrder && (
+                              <button
+                                onClick={() => triggerPhotoUpload(r.id)}
+                                className="shrink-0 rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] font-bold text-slate-600 hover:border-rose-400 hover:text-rose-600"
+                                title="رفع صورة / فيديو / PDF"
+                              >
+                                +
+                              </button>
+                            )}
+                            <button
+                              onClick={() => setDetailsTarget({ order: g.order, line: r, allOrderLines: g.lines })}
+                              className="shrink-0 rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-bold text-slate-600 hover:border-slate-900 hover:bg-slate-900 hover:text-white"
+                              title="تفاصيل وسجل وتعديل متقدم"
+                            >
+                              ⓘ
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  });
+                })}
+              </tbody>
+            </table>
+          </div>
+    </>
+  );
+}
