@@ -1,6 +1,6 @@
 // lib/bomEngine.ts — محرك وصفات الاستهلاك BOM الموحّد (معاينة + حجز + خصم + إرجاع + هدر فعلي)
 import { supabase } from "@/lib/supabase";
-import { Etat, StockRow, fmtNum, matchStockBag, normText } from "@/lib/shop";
+import { Etat, StockRow, fmtNum, matchStockBag, normText, StockMoveInput, applyStockMoves } from "@/lib/shop";
 
 export interface BomRequirement {
   stock_item_id: string;
@@ -163,7 +163,7 @@ export async function reserveBomForLine({
   userId: string | null;
 }) {
   if (!requirements.length) return;
-  const moves = requirements.map((r) => ({
+  const moves: StockMoveInput[] = requirements.map((r) => ({
     item_id: r.stock_item_id,
     direction: "adjust",
     qty: r.need,
@@ -171,7 +171,7 @@ export async function reserveBomForLine({
     order_line_id: lineId,
     user_id: userId,
   }));
-  await supabase.from("stock_moves").insert(moves);
+  await applyStockMoves(moves, { allowNegative: true });
 }
 
 export async function syncAllStockForLineEtat({
@@ -207,24 +207,23 @@ export async function syncAllStockForLineEtat({
       };
     }
 
+    const moves: StockMoveInput[] = [];
     if (wasReserved) {
-      await supabase.from("stock_moves").insert(
-        requirements.map((r) => ({
+      for (const r of requirements) {
+        moves.push({
           item_id: r.stock_item_id,
           direction: "adjust",
           qty: r.need,
           reason: `RESERVE_RELEASE: ${lineTag}`,
           order_line_id: line.id,
           user_id: userId,
-        }))
-      );
+        });
+      }
       attrs.stock_reserved = false;
     }
-
-    // إصلاح: خصم كل الخامات المطلوبة (بما فيها المتأخرة الناقصة عند تجاوز المدير)
-    // سابقاً كان يُخصم المتوفر فقط بينما يُضبط stock_deducted=true فيُفقد النقص من الحساب
-    const { error } = await supabase.from("stock_moves").insert(
-      requirements.map((r) => ({
+    // خصم كل الخامات المطلوبة (بما فيها المتأخرة الناقصة عند تجاوز المدير) في معاملة واحدة
+    for (const r of requirements) {
+      moves.push({
         item_id: r.stock_item_id,
         direction: "out",
         qty: r.need,
@@ -233,9 +232,19 @@ export async function syncAllStockForLineEtat({
           : `خصم إنتاج (${r.source === "bom" ? "BOM" : "كيس"}): ${line.article_text} (${lineTag})`,
         order_line_id: line.id,
         user_id: userId,
-      }))
-    );
-    if (error) return { ok: false, warning: error.message };
+      });
+    }
+
+    const res = await applyStockMoves(moves, { allowNegative: isManager });
+    if (!res.ok) {
+      if (res.shortages && res.shortages.length > 0) {
+        const names = res.shortages
+          .map((s) => requirements.find((r) => r.stock_item_id === s.item_id)?.stock_item_name ?? s.item_id)
+          .join("، ");
+        return { ok: false, warning: `رصيد غير كافٍ أثناء الخصم: ${names}. تواصل مع المدير.` };
+      }
+      return { ok: false, warning: res.error };
+    }
     attrs.stock_deducted = true;
     attrs.stock_shortage = lacking.length
       ? lacking.map((x) => ({ item_id: x.stock_item_id, name: x.stock_item_name, shortage: Math.ceil((x.need - x.on_hand) * 1000) / 1000 }))
@@ -274,48 +283,53 @@ export async function syncAllStockForLineEtat({
   if (newEtat === "finie" && actualWaste && actualWaste.length > 0) {
     const validWaste = actualWaste.filter((w) => w.qty > 0);
     if (validWaste.length > 0) {
-      const { error } = await supabase.from("stock_moves").insert(
+      const res = await applyStockMoves(
         validWaste.map((w) => ({
           item_id: w.itemId,
-          direction: "out",
+          direction: "out" as const,
           qty: w.qty,
           reason: `هدر فعلي عند الإنهاء: ${line.article_text} (${lineTag})`,
           order_line_id: line.id,
           user_id: userId,
-        }))
+        })),
+        { allowNegative: true }
       );
-      if (error) warnings.push(`تعذر خصم الهدر: ${error.message}`);
+      if (!res.ok) warnings.push(`تعذر خصم الهدر: ${res.error}`);
     }
   }
 
   if (newEtat === "annule") {
+    const moves: StockMoveInput[] = [];
     if (wasReserved) {
-      await supabase.from("stock_moves").insert(
-        requirements.map((r) => ({
+      for (const r of requirements) {
+        moves.push({
           item_id: r.stock_item_id,
           direction: "adjust",
           qty: r.need,
           reason: `RESERVE_RELEASE: إلغاء ${lineTag}`,
           order_line_id: line.id,
           user_id: userId,
-        }))
-      );
+        });
+      }
       attrs.stock_reserved = false;
     }
     if (wasDeducted) {
-      // عند الإرجاع: أعد فقط ما حُسم فعلياً (المطلوب كاملاً بعد الإصلاح)
-      await supabase.from("stock_moves").insert(
-        requirements.map((r) => ({
+      for (const r of requirements) {
+        moves.push({
           item_id: r.stock_item_id,
           direction: "in",
           qty: r.need,
           reason: `إرجاع إلغاء: ${line.article_text} (${lineTag})`,
           order_line_id: line.id,
           user_id: userId,
-        }))
-      );
+        });
+      }
       attrs.stock_deducted = false;
       attrs.stock_shortage = null;
+    }
+    if (moves.length) {
+      const res = await applyStockMoves(moves, { allowNegative: true });
+      if (!res.ok) return { ok: false, warning: res.error };
     }
     await supabase.from("order_lines").update({ attributes: attrs }).eq("id", line.id);
   }

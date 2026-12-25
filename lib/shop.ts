@@ -162,6 +162,67 @@ export interface StockRow {
   available: number;
 }
 
+// ===== الحركات الذرّية (المرحلة 2) =====
+
+export interface StockMoveInput {
+  item_id: string;
+  direction: "in" | "out" | "adjust";
+  qty: number;
+  reason: string;
+  order_line_id?: string | null;
+  user_id?: string | null;
+}
+
+export interface ApplyMovesResult {
+  ok: boolean;
+  error?: string;
+  shortages?: { item_id: string; on_hand: number; need: number }[];
+}
+
+/**
+ * إدراج دفعة حركات مخزون بشكل ذرّي عبر RPC (07_stock_rpc.sql):
+ * قفل advisory + تحقق من الرصيد قبل الإدراج + كلها أو لا شيء.
+ * إن لم تكن الدالة منفَّذة بعد في القاعدة، يتراجع تلقائياً للإدراج المباشر.
+ */
+export async function applyStockMoves(
+  moves: StockMoveInput[],
+  opts?: { allowNegative?: boolean }
+): Promise<ApplyMovesResult> {
+  if (!moves.length) return { ok: true };
+  const payload = moves.map((m) => ({
+    item_id: m.item_id,
+    direction: m.direction,
+    qty: m.qty,
+    reason: m.reason,
+    order_line_id: m.order_line_id ?? null,
+  }));
+  const p_user_id = moves.find((m) => m.user_id)?.user_id ?? null;
+
+  try {
+    const { data, error } = await supabase.rpc("apply_stock_moves", {
+      p_moves: payload,
+      p_user_id,
+      p_allow_negative: opts?.allowNegative ?? false,
+    });
+    if (!error) {
+      const res = (data ?? { ok: true }) as any;
+      if (res.ok === false) {
+        return { ok: false, shortages: res.shortages ?? [], error: "رصيد غير كافٍ" };
+      }
+      return { ok: true };
+    }
+    // الدالة غير موجودة بعد → تراجع للطريقة القديمة
+    if (!/apply_stock_moves|does not exist|42883/i.test(error.message ?? "")) {
+      return { ok: false, error: error.message };
+    }
+  } catch {
+    // تراجع للطريقة القديمة
+  }
+
+  const { error: insErr } = await supabase.from("stock_moves").insert(moves);
+  return insErr ? { ok: false, error: insErr.message } : { ok: true };
+}
+
 export function matchStockBag(stockItems: StockRow[], articleText: string, explicitSpecs?: SacSpecs | null): StockRow | null {
   const specs = explicitSpecs?.family || explicitSpecs?.dimension ? explicitSpecs : parseSacSpecs(articleText);
   if (!specs.family && !specs.dimension) return null;
@@ -240,14 +301,17 @@ export async function syncStockForLine({
   const wasDeducted = Boolean(attrs.stock_deducted);
 
   if (newEtat === "en_cours" && !wasDeducted) {
-    if (stockItem.on_hand < qty && !isManager) {
+    const enough = stockItem.on_hand >= qty;
+    if (!enough && !isManager) {
       return {
         ok: false,
         warning: `رصيد "${stockItem.name}" غير كافٍ (المتاح ${fmtNum(stockItem.on_hand)} والمطلوب ${fmtNum(qty)}). تواصل مع المدير.`,
       };
     }
+
+    const moves: StockMoveInput[] = [];
     if (wasReserved) {
-      await supabase.from("stock_moves").insert({
+      moves.push({
         item_id: stockItem.id,
         direction: "adjust",
         qty,
@@ -257,25 +321,37 @@ export async function syncStockForLine({
       });
       attrs.stock_reserved = false;
     }
-    if (stockItem.on_hand >= qty) {
-      const { error } = await supabase.from("stock_moves").insert({
-        item_id: stockItem.id,
-        direction: "out",
-        qty,
-        reason: `خصم إنتاج: ${line.article_text} (${lineTag})`,
-        order_line_id: line.id,
-        user_id: userId,
-      });
-      if (error) return { ok: false, warning: error.message };
-      attrs.stock_deducted = true;
-      await supabase.from("order_lines").update({ attributes: attrs }).eq("id", line.id);
-    } else {
-      await supabase.from("order_lines").update({ attributes: attrs }).eq("id", line.id);
+    moves.push({
+      item_id: stockItem.id,
+      direction: "out",
+      qty,
+      reason: enough
+        ? `خصم إنتاج: ${line.article_text} (${lineTag})`
+        : `خصم إنتاج مع تجاوز نقص: ${line.article_text} (${lineTag})`,
+      order_line_id: line.id,
+      user_id: userId,
+    });
+
+    // ذرّي: الإفراج عن الحجز + الخصم في معاملة واحدة (مع تحقق من الرصيد في الخادم)
+    const res = await applyStockMoves(moves, { allowNegative: isManager });
+    if (!res.ok) {
+      const sh = res.shortages?.[0];
+      return {
+        ok: false,
+        warning: sh
+          ? `رصيد "${stockItem.name}" غير كافٍ (المتاح ${fmtNum(sh.on_hand)} والمطلوب ${fmtNum(sh.need)}). تواصل مع المدير.`
+          : res.error,
+      };
+    }
+    attrs.stock_deducted = true;
+    await supabase.from("order_lines").update({ attributes: attrs }).eq("id", line.id);
+    if (!enough) {
       return { ok: true, warning: `تحذير: الرصيد (${fmtNum(stockItem.on_hand)}) أقل من المطلوب (${fmtNum(qty)}) — تم التجاوز بصلاحية المدير.` };
     }
   } else if (newEtat === "annule") {
+    const moves: StockMoveInput[] = [];
     if (wasReserved) {
-      await supabase.from("stock_moves").insert({
+      moves.push({
         item_id: stockItem.id,
         direction: "adjust",
         qty,
@@ -286,7 +362,7 @@ export async function syncStockForLine({
       attrs.stock_reserved = false;
     }
     if (wasDeducted) {
-      await supabase.from("stock_moves").insert({
+      moves.push({
         item_id: stockItem.id,
         direction: "in",
         qty,
@@ -295,6 +371,10 @@ export async function syncStockForLine({
         user_id: userId,
       });
       attrs.stock_deducted = false;
+    }
+    if (moves.length) {
+      const res = await applyStockMoves(moves, { allowNegative: true });
+      if (!res.ok) return { ok: false, warning: res.error };
     }
     await supabase.from("order_lines").update({ attributes: attrs }).eq("id", line.id);
   }
