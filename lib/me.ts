@@ -39,12 +39,17 @@ export async function logoutAccount() {
 export const logoutSession = logoutAccount;
 
 export async function getMe(): Promise<any | null> {
-  const pref = typeof window !== "undefined" ? localStorage.getItem("me_id") : null;
-  const [{ data }, acc] = await Promise.all([
+  const acc = await getAccountSession();
+  const [{ data }] = await Promise.all([
     supabase.from("users").select("*").eq("active", true),
-    getAccountSession(),
   ]);
   if (!data?.length) return null;
+
+  // إصلاح: اختيار "المنفّذ" (me_id) من localStorage مسموح للأدمن فقط —
+  // سابقاً أي حساب كان يستطيع نسب الحركات لعامل آخر عبر localStorage
+  const perms: AccountPermissions = acc?.permissions ?? DEFAULT_PERMISSIONS_BY_GROUP.other;
+  const canPickUser = Boolean(acc && (acc.group_type === "admin" || perms.view_admin || perms.override_stock));
+  const pref = canPickUser && typeof window !== "undefined" ? localStorage.getItem("me_id") : null;
 
   const picked =
     (pref ? data.find((u: any) => u.id === pref) : null) ??
@@ -52,7 +57,6 @@ export async function getMe(): Promise<any | null> {
     data.find((u: any) => u.role === "manager") ??
     data[0];
 
-  const perms: AccountPermissions = acc?.permissions ?? DEFAULT_PERMISSIONS_BY_GROUP.other;
   const effectiveRole =
     acc?.group_type === "admin" || perms.view_admin || perms.override_stock
       ? "manager"

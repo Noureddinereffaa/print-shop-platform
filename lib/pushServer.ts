@@ -1,4 +1,5 @@
 import webpush from "web-push";
+import crypto from "crypto";
 import { createClient } from "@supabase/supabase-js";
 
 export function getServiceSupabase() {
@@ -7,24 +8,26 @@ export function getServiceSupabase() {
   return createClient(url, key, { auth: { persistSession: false } });
 }
 
+function safeEqual(a: string, b: string): boolean {
+  const ba = Buffer.from(a);
+  const bb = Buffer.from(b);
+  if (ba.length !== bb.length) return false;
+  return crypto.timingSafeEqual(ba, bb);
+}
+
+// مشددة: NOTIFY_SECRET إلزامي (لا same-origin ولا سماح بغياب السر)
+// تُستخدم فقط للمسارات الخادمية: /api/notify و /api/cron/reminders
 export function isAuthorizedNotifyRequest(req: Request): boolean {
   const secret = process.env.NOTIFY_SECRET;
-  if (!secret) return true;
+  if (!secret) {
+    console.error("[notify-auth] NOTIFY_SECRET غير مضبوط — ارفض الطلب");
+    return false;
+  }
   const headerSecret = req.headers.get("x-notify-secret");
   const url = new URL(req.url);
   const querySecret = url.searchParams.get("secret");
-  if (headerSecret === secret || querySecret === secret) return true;
-
-  // السماح لطلبات واجهة المستخدم من نفس النطاق (Same-Origin)
-  const host = req.headers.get("host");
-  const origin = req.headers.get("origin");
-  if (origin && host) {
-    try {
-      if (new URL(origin).host === host) return true;
-    } catch {
-      return false;
-    }
-  }
+  if (headerSecret && safeEqual(headerSecret, secret)) return true;
+  if (querySecret && safeEqual(querySecret, secret)) return true;
   return false;
 }
 

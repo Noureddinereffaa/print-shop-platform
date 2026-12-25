@@ -1,6 +1,6 @@
 // app/api/notify/route.ts — جسر إشعارات واتساب عبر وسيط رخيص (UltraMsg افتراضياً)
-// المتغيرات في Coolify: WHATSAPP_PROVIDER=ultramsg | WHATSAPP_INSTANCE | WHATSAPP_TOKEN
-// يُستدعى: POST /api/notify { "to": "213xxxxxxxxx", "body": "..." }
+// المتغيرات في Coolify: WHATSAPP_PROVIDER=ultramsg | WHATSAPP_INSTANCE | WHATSAPP_TOKEN | NOTIFY_SECRET
+// يُستدعى: POST /api/notify { "to": "213xxxxxxxxx", "body": "..." } مع ترويسة x-notify-secret
 import { NextResponse } from "next/server";
 import { getServiceSupabase, isAuthorizedNotifyRequest } from "@/lib/pushServer";
 
@@ -9,7 +9,10 @@ export const dynamic = "force-dynamic";
 export async function POST(req: Request) {
   try {
     if (!isAuthorizedNotifyRequest(req)) {
-      return NextResponse.json({ error: "غير مصرح" }, { status: 401 });
+      return NextResponse.json(
+        { error: "غير مصرح — NOTIFY_SECRET مطلوب في الترويسة x-notify-secret أو ?secret=" },
+        { status: 401 }
+      );
     }
     const { to, body } = await req.json();
     if (!to || !body) return NextResponse.json({ error: "to و body مطلوبان" }, { status: 400 });

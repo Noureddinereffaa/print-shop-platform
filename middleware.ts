@@ -24,14 +24,18 @@ function constantTimeEqual(a: string, b: string): boolean {
   return diff === 0;
 }
 
+function getSessionSecret(): string | null {
+  // إلزامي: لا سرّ افتراضي بعد الآن — بدونه يُمنح الدخول لأي توقيع مزوّر
+  return process.env.SESSION_SECRET || null;
+}
+
 async function verifyEdgeToken(token: string | undefined): Promise<boolean> {
-  if (!token) return false;
+  const secret = getSessionSecret();
+  if (!secret || !token) return false;
   const parts = token.split(".");
   if (parts.length !== 2) return false;
   const [payloadB64, sigB64] = parts;
   try {
-    const env = process.env;
-    const secret = env["SESSION_SECRET"] || env["NOTIFY_SECRET"] || "ps_default_dev_session_secret_change_me";
     const enc = new TextEncoder();
     const key = await crypto.subtle.importKey(
       "raw",
@@ -42,10 +46,7 @@ async function verifyEdgeToken(token: string | undefined): Promise<boolean> {
     );
     const mac = await crypto.subtle.sign("HMAC", key, enc.encode(payloadB64));
     const expectedSig = uint8ArrayToBase64Url(new Uint8Array(mac));
-    if (!constantTimeEqual(sigB64, expectedSig)) {
-      console.warn("[mw-auth] sig mismatch, secret_len=" + secret.length);
-      return false;
-    }
+    if (!constantTimeEqual(sigB64, expectedSig)) return false;
     const payloadJson = new TextDecoder().decode(base64UrlToUint8Array(payloadB64));
     const parsed = JSON.parse(payloadJson);
     return Boolean(parsed?.id && parsed?.exp && parsed.exp >= Math.floor(Date.now() / 1000));
@@ -58,13 +59,25 @@ async function verifyEdgeToken(token: string | undefined): Promise<boolean> {
 export async function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
 
-  // السماح بالملفات الثابتة ومسارات النظام والدخول
+  // إعداد ناقص: لا تعمل الجلسة إطلاقاً بدون SESSION_SECRET
+  if (!getSessionSecret()) {
+    console.error("[mw-auth] SESSION_SECRET غير مضبوط — ارفض كل الطلبات");
+    if (pathname.startsWith("/api/")) {
+      return NextResponse.json({ error: "خطأ إعداد الخادم: SESSION_SECRET مفقود" }, { status: 500 });
+    }
+    const errUrl = req.nextUrl.clone();
+    errUrl.pathname = "/login";
+    errUrl.searchParams.set("err", "config");
+    return NextResponse.redirect(errUrl);
+  }
+
+  // السماح بالملفات الثابتة ومسارات النظام والدخول/الخروج فقط
+  // (auth/me و auth/accounts أصبحتا محميتين بالجلسة)
   if (
     pathname.startsWith("/_next") ||
-    pathname.startsWith("/api/auth") ||
+    pathname === "/api/auth/login" ||
+    pathname === "/api/auth/logout" ||
     pathname === "/api/health" ||
-    pathname === "/api/cron/reminders" ||
-    pathname === "/api/notify" ||
     pathname === "/login" ||
     pathname === "/sw.js" ||
     pathname === "/manifest.json" ||

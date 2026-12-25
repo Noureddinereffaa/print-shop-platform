@@ -221,45 +221,49 @@ export async function syncAllStockForLineEtat({
       attrs.stock_reserved = false;
     }
 
-    const toDeduct = requirements.filter((r) => r.on_hand >= r.need);
-    if (toDeduct.length > 0) {
-      const { error } = await supabase.from("stock_moves").insert(
-        toDeduct.map((r) => ({
-          item_id: r.stock_item_id,
-          direction: "out",
-          qty: r.need,
-          reason: `خصم إنتاج (${r.source === "bom" ? "BOM" : "كيس"}): ${line.article_text} (${lineTag})`,
-          order_line_id: line.id,
-          user_id: userId,
-        }))
-      );
-      if (error) return { ok: false, warning: error.message };
-      attrs.stock_deducted = true;
+    // إصلاح: خصم كل الخامات المطلوبة (بما فيها المتأخرة الناقصة عند تجاوز المدير)
+    // سابقاً كان يُخصم المتوفر فقط بينما يُضبط stock_deducted=true فيُفقد النقص من الحساب
+    const { error } = await supabase.from("stock_moves").insert(
+      requirements.map((r) => ({
+        item_id: r.stock_item_id,
+        direction: "out",
+        qty: r.need,
+        reason: r.on_hand < r.need
+          ? `خصم إنتاج مع تجاوز نقص (${r.source === "bom" ? "BOM" : "كيس"}): ${line.article_text} (${lineTag})`
+          : `خصم إنتاج (${r.source === "bom" ? "BOM" : "كيس"}): ${line.article_text} (${lineTag})`,
+        order_line_id: line.id,
+        user_id: userId,
+      }))
+    );
+    if (error) return { ok: false, warning: error.message };
+    attrs.stock_deducted = true;
+    attrs.stock_shortage = lacking.length
+      ? lacking.map((x) => ({ item_id: x.stock_item_id, name: x.stock_item_name, shortage: Math.ceil((x.need - x.on_hand) * 1000) / 1000 }))
+      : null;
 
-      // تنبيه المديرين تلقائياً إذا نزل أحد الأصناف المخصومة تحت الحد الأدنى
-      const newlyLow = toDeduct.filter((r) => r.on_hand - r.need <= r.min_qty && r.min_qty > 0);
-      if (newlyLow.length > 0 && typeof fetch !== "undefined") {
-        supabase
-          .from("users")
-          .select("id")
-          .eq("role", "manager")
-          .eq("active", true)
-          .then(({ data: mgrs }) => {
-            const ids = (mgrs ?? []).map((m: any) => m.id);
-            if (ids.length === 0) return;
-            fetch("/api/push/send", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                userIds: ids,
-                title: `تنبيه نقص مخزون (${newlyLow.length})`,
-                body: newlyLow.map((x) => `${x.stock_item_name}: المتبقي ~${fmtNum(Math.max(0, x.on_hand - x.need))}`).join(" • "),
-                link: "/dashboard",
-                tag: "stock-low-live",
-              }),
-            }).catch(() => {});
-          });
-      }
+    // تنبيه المديرين تلقائياً إذا نزل أحد الأصناف المخصومة تحت الحد الأدنى
+    const newlyLow = requirements.filter((r) => r.on_hand - r.need <= r.min_qty && r.min_qty > 0);
+    if (newlyLow.length > 0 && typeof fetch !== "undefined") {
+      supabase
+        .from("users")
+        .select("id")
+        .eq("role", "manager")
+        .eq("active", true)
+        .then(({ data: mgrs }) => {
+          const ids = (mgrs ?? []).map((m: any) => m.id);
+          if (ids.length === 0) return;
+          fetch("/api/push/send", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              userIds: ids,
+              title: `تنبيه نقص مخزون (${newlyLow.length})`,
+              body: newlyLow.map((x) => `${x.stock_item_name}: المتبقي ~${fmtNum(Math.max(0, x.on_hand - x.need))}`).join(" • "),
+              link: "/dashboard",
+              tag: "stock-low-live",
+            }),
+          }).catch(() => {});
+        });
     }
     if (lacking.length > 0) {
       warnings.push(`تجاوز مدير للنقص في: ${lacking.map((x) => x.stock_item_name).join("، ")}`);
@@ -299,6 +303,7 @@ export async function syncAllStockForLineEtat({
       attrs.stock_reserved = false;
     }
     if (wasDeducted) {
+      // عند الإرجاع: أعد فقط ما حُسم فعلياً (المطلوب كاملاً بعد الإصلاح)
       await supabase.from("stock_moves").insert(
         requirements.map((r) => ({
           item_id: r.stock_item_id,
@@ -310,6 +315,7 @@ export async function syncAllStockForLineEtat({
         }))
       );
       attrs.stock_deducted = false;
+      attrs.stock_shortage = null;
     }
     await supabase.from("order_lines").update({ attributes: attrs }).eq("id", line.id);
   }

@@ -7,7 +7,12 @@ export const SESSION_COOKIE_NAME = "ps_session";
 const SESSION_TTL_SEC = 60 * 60 * 24 * 30; // 30 يوماً
 
 function getSessionSecret(): string {
-  return process.env.SESSION_SECRET || process.env.NOTIFY_SECRET || "ps_default_dev_session_secret_change_me";
+  const secret = process.env.SESSION_SECRET;
+  if (!secret) {
+    // لا سرّ افتراضي: التوقيع بسرّ معروف = تزوير جلسات ممكن
+    throw new Error("SESSION_SECRET غير مضبوط — لا يمكن إصدار جلسة");
+  }
+  return secret;
 }
 
 export function hashPin(pin: string): string {
@@ -37,7 +42,12 @@ export function verifySessionToken(token: string | undefined | null): { id: stri
   const parts = token.split(".");
   if (parts.length !== 2) return null;
   const [payload, sig] = parts;
-  const expectedSig = crypto.createHmac("sha256", getSessionSecret()).update(payload).digest("base64url");
+  let expectedSig: string;
+  try {
+    expectedSig = crypto.createHmac("sha256", getSessionSecret()).update(payload).digest("base64url");
+  } catch {
+    return null;
+  }
   const a = Buffer.from(sig);
   const b = Buffer.from(expectedSig);
   if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
@@ -74,6 +84,7 @@ export async function getSessionAccount(): Promise<AppAccountSession | null> {
 }
 
 // حماية بسيطة ضد التخمين في الذاكرة (5 محاولات فاشلة = قفل دقيقتين)
+// ملاحظة: لا تعمل عبر عدة نسخ serverless — القفل الفعلي في DB (locked_until)
 const attempts = new Map<string, { count: number; lockedUntil: number }>();
 
 export function checkPinRateLimit(key: string): { allowed: boolean; waitSec: number } {
