@@ -1,0 +1,160 @@
+"use client";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { supabase } from "@/lib/supabase";
+import { StockRow } from "@/lib/shop";
+
+export function useAdminPanel(props: {
+  me: any | null;
+  channels: any[];
+  users: any[];
+  stock: StockRow[];
+  products: any[];
+  auditLogs: any[];
+  onReload: () => void;
+  onFlash: (msg: string) => void;
+}) {
+  const { me, channels, users, stock, products, auditLogs, onReload, onFlash } = props;
+  const [sub, setSub] = useState<"accounts" | "lists" | "team" | "catalog" | "customers" | "system">("accounts");
+  const isManager = Boolean(me?.permissions?.see_costs ?? me?.role === "manager");
+
+  // Settings rows
+  const [shopCfg, setShopCfg] = useState<any>({ name: "المطبعة", timezone: "Africa/Algiers" });
+  const [orderCfg, setOrderCfg] = useState<any>({ prefix: "CMD", daily_reset: true });
+  const [stockCfg, setStockCfg] = useState<any>({ default_min: 0, adjust_requires_reason: true });
+  const [notifyCfg, setNotifyCfg] = useState<any>({
+    notify_on: ["order_created", "line_finished", "stock_low"],
+    whatsapp_provider: "ultramsg",
+    whatsapp_phones: [],
+  });
+  const [techList, setTechList] = useState<string[]>([]);
+  const [envList, setEnvList] = useState<string[]>([]);
+  const [newTech, setNewTech] = useState("");
+  const [newEnv, setNewEnv] = useState("");
+  const [newPhone, setNewPhone] = useState("");
+
+  // Channels
+  const [newChName, setNewChName] = useState("");
+  const [newChColor, setNewChColor] = useState("#e11d48");
+
+  // Users
+  const [newUser, setNewUser] = useState({ name: "", role: "infographe", phone: "" });
+  const [editUserId, setEditUserId] = useState<string | null>(null);
+  const [editUserForm, setEditUserForm] = useState({ name: "", role: "infographe", phone: "" });
+
+  // Catalog & BOM
+  const [prodSearch, setProdSearch] = useState("");
+  const [prodFormOpen, setProdFormOpen] = useState(false);
+  const [editProd, setEditProd] = useState<any | null>(null);
+  const [prodForm, setProdForm] = useState({
+    name: "",
+    category: "Impression",
+    default_technique: "Impression",
+    unit: "pcs",
+    min_qty: "",
+    sous_traitant_cost: "",
+  });
+  const [bomProd, setBomProd] = useState<any | null>(null);
+  const [bomLines, setBomLines] = useState<any[]>([]);
+  const [bomVerId, setBomVerId] = useState<string | null>(null);
+  const [newBom, setNewBom] = useState({ stock_item_id: "", consumption_type: "per_unit", value: "1", waste_pct: "0" });
+
+  // Customers & Archive
+  const [custQuery, setCustQuery] = useState("");
+  const [customers, setCustomers] = useState<any[]>([]);
+  const [editCustId, setEditCustId] = useState<string | null>(null);
+  const [editCustForm, setEditCustForm] = useState({ name: "", phone: "", notes: "" });
+  const [newCust, setNewCust] = useState({ name: "", phone: "" });
+  const [archivedOrders, setArchivedOrders] = useState<any[]>([]);
+  const [auditFilter, setAuditFilter] = useState("");
+
+  const loadSettingsAndExtra = useCallback(async () => {
+    const [{ data: sets }, { data: arch }] = await Promise.all([
+      supabase.from("settings").select("*"),
+      supabase.from("orders").select("id, order_no, date, etat, customers(name), channels(name)").eq("archived", true).order("date", { ascending: false }).limit(50),
+    ]);
+    for (const s of sets ?? []) {
+      if (s.key === "shop") setShopCfg(s.value ?? {});
+      if (s.key === "order_no") setOrderCfg(s.value ?? {});
+      if (s.key === "stock_alerts") setStockCfg(s.value ?? {});
+      if (s.key === "notify") setNotifyCfg({ notify_on: [], whatsapp_phones: [], ...(s.value ?? {}) });
+      if (s.key === "techniques") setTechList(s.value?.options ?? []);
+      if (s.key === "envoyer_pour") setEnvList(s.value?.options ?? []);
+    }
+    setArchivedOrders(arch ?? []);
+  }, []);
+
+  const loadCustomers = useCallback(async (q: string) => {
+    let query = supabase.from("customers").select("*").order("name").limit(40);
+    if (q.trim()) query = query.ilike("name", `%${q.trim()}%`);
+    const { data } = await query;
+    setCustomers(data ?? []);
+  }, []);
+
+  useEffect(() => {
+    loadSettingsAndExtra();
+  }, [loadSettingsAndExtra]);
+
+  useEffect(() => {
+    if (sub === "customers") loadCustomers(custQuery);
+  }, [sub, custQuery, loadCustomers]);
+
+  const saveSetting = async (key: string, value: any, label: string) => {
+    const { error } = await supabase.from("settings").upsert({ key, value }, { onConflict: "key" });
+    if (error) onFlash("خطأ: " + error.message);
+    else {
+      onFlash(`تم حفظ ${label} ✓`);
+      loadSettingsAndExtra();
+    }
+  };
+
+  // BOM loader
+  const openBomModal = async (p: any) => {
+    setBomProd(p);
+    setBomLines([]);
+    setBomVerId(null);
+    let { data: variant } = await supabase.from("product_variants").select("id").eq("product_id", p.id).limit(1).maybeSingle();
+    if (!variant) {
+      const { data: createdVar } = await supabase.from("product_variants").insert({ product_id: p.id, attributes: {} }).select("id").single();
+      variant = createdVar;
+    }
+    if (!variant) return;
+    let { data: ver } = await supabase.from("bom_versions").select("id").eq("variant_id", variant.id).eq("active", true).limit(1).maybeSingle();
+    if (!ver) {
+      const { data: createdVer } = await supabase.from("bom_versions").insert({ variant_id: variant.id, version_no: 1, active: true }).select("id").single();
+      ver = createdVer;
+    }
+    if (!ver) return;
+    setBomVerId(ver.id);
+    const { data: lines } = await supabase.from("bom_lines").select("*").eq("bom_version_id", ver.id);
+    setBomLines(lines ?? []);
+    if (stock.length && !newBom.stock_item_id) {
+      setNewBom((b) => ({ ...b, stock_item_id: stock[0].id }));
+    }
+  };
+
+  const filteredProds = useMemo(() => {
+    const q = prodSearch.trim().toLowerCase();
+    return products.filter((p) => !q || `${p.name} ${p.category ?? ""} ${p.default_technique}`.toLowerCase().includes(q));
+  }, [products, prodSearch]);
+
+  const filteredAudit = useMemo(() => {
+    const q = auditFilter.trim().toLowerCase();
+    return auditLogs.filter((a) => !q || `${a.table_name} ${a.field} ${a.old_value ?? ""} ${a.new_value ?? ""}`.toLowerCase().includes(q));
+  }, [auditLogs, auditFilter]);
+
+  return {
+    sub, setSub, isManager,
+    me, channels, users, stock, products, auditLogs, onReload, onFlash,
+    shopCfg, setShopCfg, orderCfg, setOrderCfg, stockCfg, setStockCfg, notifyCfg, setNotifyCfg,
+    techList, envList, newTech, setNewTech, newEnv, setNewEnv, newPhone, setNewPhone,
+    newChName, setNewChName, newChColor, setNewChColor,
+    newUser, setNewUser, editUserId, setEditUserId, editUserForm, setEditUserForm,
+    prodSearch, setProdSearch, prodFormOpen, setProdFormOpen, editProd, setEditProd, prodForm, setProdForm,
+    bomProd, setBomProd, bomLines, bomVerId, newBom, setNewBom,
+    custQuery, setCustQuery, customers, editCustId, setEditCustId, editCustForm, setEditCustForm, newCust, setNewCust,
+    archivedOrders, auditFilter, setAuditFilter,
+    loadSettingsAndExtra, loadCustomers, saveSetting, openBomModal, filteredProds, filteredAudit,
+  };
+}
+
+export type AdminPanelController = ReturnType<typeof useAdminPanel>;
