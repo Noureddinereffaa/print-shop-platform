@@ -144,7 +144,10 @@ export default function QuickOrderDrawer({
       ]);
       setBomCache(bCache);
       setMe(u);
-      const allowed: string[] | null = u?.allowed_channel_ids ?? null;
+      const allowed: string[] | null =
+        Array.isArray(u?.allowed_channel_ids) && u.allowed_channel_ids.length > 0
+          ? u.allowed_channel_ids
+          : null;
       const chList = (ch.data ?? []).filter((c: any) => !allowed || allowed.includes(c.id));
       setChannels(chList);
       if (chList.length) {

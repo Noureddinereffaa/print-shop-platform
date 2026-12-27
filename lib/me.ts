@@ -72,7 +72,10 @@ export async function getMe(): Promise<any | null> {
     role: effectiveRole,
     account: acc,
     permissions: perms,
-    allowed_channel_ids: acc?.allowed_channel_ids ?? [],
+    allowed_channel_ids:
+      Array.isArray(acc?.allowed_channel_ids) && acc.allowed_channel_ids.length > 0
+        ? acc.allowed_channel_ids
+        : null,
   };
 }
 

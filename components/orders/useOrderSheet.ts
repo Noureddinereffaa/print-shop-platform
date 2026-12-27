@@ -273,7 +273,7 @@ export function useOrderSheet(origin: "impression" | "serigraphie") {
     const q = search.trim().toLowerCase();
     const todayStr = new Date().toISOString().slice(0, 10);
     return rows.filter((r) => {
-      if (allowedChannelIds && !allowedChannelIds.includes(r.orders?.channel_id)) return false;
+      if (allowedChannelIds && allowedChannelIds.length > 0 && !allowedChannelIds.includes(r.orders?.channel_id)) return false;
       if (fChannel && r.orders?.channel_id !== fChannel) return false;
       if (fTech && r.technique !== fTech) return false;
       if (fEtat && r.etat !== fEtat) return false;
