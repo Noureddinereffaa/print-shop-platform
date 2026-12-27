@@ -23,6 +23,13 @@ import {
   syncStockForLine,
 } from "@/lib/shop";
 import { MONTHS_2026, monthBounds, summarizeOrderEtat, summarizeRemarque } from "@/lib/orderSheetHelpers";
+import {
+  syncTasksForCreatedLines,
+  syncTasksOnDesignApproved,
+  syncTasksOnLineEtat,
+  syncTasksOnOrderCompleted,
+  upsertWorkflowTask,
+} from "@/lib/taskEngine";
 
 export function useOrderSheet(origin: "impression" | "serigraphie") {
   const currentYm = useMemo(() => new Date().toISOString().slice(0, 7), []);
@@ -455,10 +462,13 @@ export function useOrderSheet(origin: "impression" | "serigraphie") {
     if (nextOrderEtat && nextOrderEtat !== line.orders?.etat) {
       await supabase.from("orders").update({ etat: nextOrderEtat }).eq("id", line.order_id);
     }
-    if (newEtat === "en_cours") {
-      await supabase.from("tasks").update({ status: "started", started_at: new Date().toISOString() }).eq("order_line_id", line.id).eq("status", "open");
-    } else if (newEtat === "finie") {
-      await supabase.from("tasks").update({ status: "done", finished_at: new Date().toISOString() }).eq("order_line_id", line.id).neq("status", "done");
+    await syncTasksOnLineEtat(supabase, {
+      line,
+      newEtat,
+      customerName: line.orders?.customers?.name ?? "",
+      priority: line.orders?.priority,
+    });
+    if (newEtat === "finie") {
       // إشعار Vidéographe يُرسل فقط عند إتمام الطلب كاملاً، وليس لكل منتج منفرد
     }
     setRows((prev) =>
@@ -486,13 +496,19 @@ export function useOrderSheet(origin: "impression" | "serigraphie") {
     const toFinishIds = toFinish.map((l) => l.id);
     if (toFinishIds.length > 0) {
       await supabase.from("order_lines").update({ etat: "finie" }).in("id", toFinishIds);
-      await supabase.from("tasks").update({ status: "done", finished_at: new Date().toISOString() }).in("order_line_id", toFinishIds).neq("status", "done");
     }
     const { error } = await supabase.from("orders").update({ etat: "finie" }).eq("id", group.orderId);
     if (error) {
       notifyToast(error.message, "err");
       return;
     }
+    await syncTasksOnOrderCompleted(supabase, {
+      orderId: group.orderId,
+      customerName: group.order?.customers?.name ?? "",
+      photographerId: group.photographerId || null,
+      priority: group.order?.priority,
+      lines: group.lines,
+    });
     // إرسال إشعار واحد للـ Vidéographe المعيّن للطلب عند إتمام الطلب كاملاً
     if (group.photographerId) {
       pushToUsers(
@@ -545,12 +561,13 @@ export function useOrderSheet(origin: "impression" | "serigraphie") {
       notifyToast(error.message, "err");
       return;
     }
-    if (infId && group.lines[0]) {
-      await supabase.from("tasks").insert({
-        order_line_id: group.lines[0].id,
-        assignee_id: infId,
-        type: "design",
-        status: "open",
+    if (infId && group.lines.length > 0) {
+      await syncTasksForCreatedLines(supabase, {
+        orderId: group.orderId,
+        customerName: group.order?.customers?.name ?? "",
+        priority: group.order?.priority,
+        infographeId: infId,
+        lines: group.lines.map((l) => ({ ...l, infographe_id: infId })),
       });
       pushToUsers(
         [infId],
@@ -558,6 +575,20 @@ export function useOrderSheet(origin: "impression" | "serigraphie") {
         `${group.lines.length} صنف — ${group.lines[0].article_text}`,
         `assign-design-${group.orderId}`
       );
+    } else if (!infId && lineIds.length > 0) {
+      for (const l of group.lines) {
+        await upsertWorkflowTask(supabase, {
+          order_id: group.orderId,
+          order_line_id: l.id,
+          type: "design",
+          assignee_id: null,
+          title: `تصميم: ${group.order?.customers?.name ?? ""} — ${l.article_text ?? ""}`,
+          unassigned_reason: "تم إلغاء تعيين Infographe",
+          priority: group.order?.priority ?? "normal",
+          dedupe_key: `design:${l.id}`,
+          preserveIfDone: true,
+        });
+      }
     }
     setRows((prev) => prev.map((x) => (x.order_id === group.orderId ? { ...x, ...patch } : x)));
     notifyToast(infId ? `تم تعيين المصمم: ${userMap.get(infId)?.name}` : "تم إلغاء تعيين المصمم");
@@ -568,6 +599,14 @@ export function useOrderSheet(origin: "impression" | "serigraphie") {
     const lineIds = group.lines.map((l) => l.id);
     const { error } = await supabase.from("order_lines").update({ design_state: nextState }).in("id", lineIds);
     if (!error) {
+      if (nextState === "approved") {
+        await syncTasksOnDesignApproved(supabase, {
+          orderId: group.orderId,
+          customerName: group.order?.customers?.name ?? "",
+          priority: group.order?.priority,
+          lines: group.lines,
+        });
+      }
       setRows((prev) => prev.map((x) => (x.order_id === group.orderId ? { ...x, design_state: nextState } : x)));
       notifyToast(nextState === "approved" ? "التصميم جاهز (BAT ✓)" : "قيد التصميم");
     }
@@ -584,6 +623,14 @@ export function useOrderSheet(origin: "impression" | "serigraphie") {
       notifyToast(oe.message, "err");
       return;
     }
+    await supabase
+      .from("tasks")
+      .update({
+        assignee_id: clean,
+        unassigned_reason: clean ? null : "في انتظار تعيين Vidéographe",
+        updated_at: new Date().toISOString(),
+      })
+      .eq("dedupe_key", `photo:${group.orderId}`);
     setRows((prev) =>
       prev.map((x) =>
         x.order_id === group.orderId

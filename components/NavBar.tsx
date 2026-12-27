@@ -203,6 +203,17 @@ export default function NavBar() {
                 </Link>
               );
             })}
+            <Link
+              href="/mytasks"
+              className={
+                "shrink-0 whitespace-nowrap rounded-xl px-3 py-1.5 text-xs font-bold transition sm:px-4 sm:text-sm " +
+                (path === "/mytasks"
+                  ? "bg-rose-600 text-white shadow-sm"
+                  : "text-slate-600 hover:bg-slate-100")
+              }
+            >
+              المهام
+            </Link>
           </nav>
 
           {/* جرس الإشعارات */}

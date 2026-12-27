@@ -112,6 +112,16 @@ export async function POST(req: Request, { params }: { params: { id: string } })
       return NextResponse.json({ error: resObj.error ?? "تعذّر تسجيل الطباعة" }, { status: 400 });
     }
 
+    if (result === "success") {
+      const nowIso = new Date().toISOString();
+      await db
+        .from("tasks")
+        .update({ status: "done", finished_at: nowIso, updated_at: nowIso })
+        .eq("order_id", orderId)
+        .eq("type", "print")
+        .in("status", ["open", "started"]);
+    }
+
     return NextResponse.json(resObj);
   } catch (e: any) {
     return NextResponse.json({ error: e.message ?? "خطأ غير متوقع" }, { status: 500 });

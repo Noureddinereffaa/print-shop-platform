@@ -25,6 +25,7 @@ import {
   reserveBomForLine,
   syncAllStockForLineEtat,
 } from "@/lib/bomEngine";
+import { syncTasksForCreatedLines } from "@/lib/taskEngine";
 
 export interface AppendOrderTarget {
   orderId: string;
@@ -290,6 +291,7 @@ export default function QuickOrderDrawer({
         targetOrderId = order.id;
       }
 
+      const createdLines: any[] = [];
       for (const l of valid) {
         const cleanArticle = l.article_text.trim();
         let resolvedProductId = l.product_id;
@@ -430,6 +432,7 @@ export default function QuickOrderDrawer({
           if (se) throw se;
           targetLine = linkedSer;
         }
+        createdLines.push(targetLine);
 
         if (bomRes.requirements.length > 0 && qty > 0) {
           await reserveBomForLine({
@@ -440,6 +443,16 @@ export default function QuickOrderDrawer({
             userId: me?.id ?? null,
           });
         }
+      }
+
+      if (createdLines.length > 0) {
+        await syncTasksForCreatedLines(supabase, {
+          orderId: targetOrderId,
+          customerName: effectiveCustomer,
+          priority: urgent ? "urgent" : "normal",
+          infographeId: infographeId || null,
+          lines: createdLines,
+        });
       }
 
       // إشعارات فورية للمعيّنين عند إنشاء طلب (لا يُرسل إشعار Vidéographe إلا عند إتمام الطلب كاملاً)
