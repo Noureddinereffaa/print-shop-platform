@@ -22,10 +22,10 @@ export default function OrdersTableView({ sheet, visibleGroups }: { sheet: Order
   return (
     <>
           {/* جدول سطح المكتب: كل زبون صف واحد موحد في Date/Page/Client/Infographe/Etat/Remarque */}
-          <div className="hidden overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm lg:block">
-            <table className="w-full table-fixed border-collapse text-right text-[11px]">
-              <thead>
-                <tr className="border-b border-slate-200 bg-slate-900 text-[11px] text-white">
+          <div className="hidden overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm lg:block">
+            <table className="w-full min-w-[980px] table-fixed border-collapse text-right text-[11px]">
+              <thead className="sticky top-0 z-10">
+                <tr className="border-b border-slate-700 bg-slate-900 text-[11px] font-bold tracking-wide text-slate-100">
                   {origin === "serigraphie" && <th className="w-[32px] px-1 py-2 text-center">#</th>}
                   <th className="w-[78px] px-1.5 py-2">Date</th>
                   <th className="w-[92px] px-1.5 py-2">Page</th>
@@ -103,8 +103,11 @@ export default function OrdersTableView({ sheet, visibleGroups }: { sheet: Order
 
                         {/* Date (مرة واحدة للزبون) */}
                         {isFirst && (
-                          <td rowSpan={span} className={`border-l border-slate-200 px-1.5 py-1.5 align-top ${zebra}`}>
-                            <div className="font-mono text-[10px] font-bold text-slate-700">{g.order?.date?.slice(2)}</div>
+                          <td rowSpan={span} className={`border-l border-slate-200 px-1.5 py-2 align-top ${zebra}`}>
+                            <div className="font-mono text-[10px] font-bold tabular-nums text-slate-700">{g.order?.date?.slice(2)}</div>
+                            {g.order?.order_no && (
+                              <div className="font-mono text-[9px] text-slate-400">{g.order.order_no}</div>
+                            )}
                             <div className="mt-0.5 flex flex-wrap gap-0.5">
                               {g.carried && <span className="rounded bg-amber-100 px-1 py-0.5 text-[9px] font-bold text-amber-800">مُرحَّل</span>}
                               {g.order?.due_date && (

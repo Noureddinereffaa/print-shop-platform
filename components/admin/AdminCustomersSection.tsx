@@ -15,8 +15,13 @@ export default function AdminCustomersSection({ ap }: { ap: AdminPanelController
           {/* العملاء */}
           <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
             <div className="text-sm font-extrabold text-slate-800">قاعدة العملاء</div>
-            <div className="flex gap-2">
-              <input value={custQuery} onChange={(e) => setCustQuery(e.target.value)} placeholder="🔍 ابحث باسم العميل..." className="flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs" />
+            <div className="relative flex gap-2">
+              <input value={custQuery} onChange={(e) => setCustQuery(e.target.value)} placeholder="🔍 ابحث باسم العميل..." className="flex-1 rounded-xl border border-slate-200 bg-slate-50 py-1.5 pr-3 pl-7 text-xs outline-none focus:border-rose-400 focus:bg-white" />
+              {custQuery && (
+                <button type="button" onClick={() => setCustQuery("")} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[11px] font-bold text-slate-400 hover:text-slate-700" title="مسح البحث">
+                  ✕
+                </button>
+              )}
             </div>
             <form
               onSubmit={async (e) => {
@@ -34,6 +39,9 @@ export default function AdminCustomersSection({ ap }: { ap: AdminPanelController
               <button className="rounded-xl bg-rose-600 px-3 py-1.5 text-xs font-bold text-white">+ إضافة</button>
             </form>
             <div className="max-h-72 divide-y divide-slate-100 overflow-y-auto">
+              {customers.length === 0 && (
+                <div className="py-8 text-center text-xs text-slate-400">لا توجد نتائج مطابقة</div>
+              )}
               {customers.map((c) => (
                 <div key={c.id} className="py-2 text-xs">
                   {editCustId === c.id ? (

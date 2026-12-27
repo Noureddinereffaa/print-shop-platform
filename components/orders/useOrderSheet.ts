@@ -47,6 +47,8 @@ export function useOrderSheet(origin: "impression" | "serigraphie") {
   const [fTech, setFTech] = useState("");
   const [fEtat, setFEtat] = useState("");
   const [fPrint, setFPrint] = useState("");
+  const [sortBy, setSortBy] = useState<"newest" | "oldest" | "urgent" | "client">("newest");
+  const [pageSize, setPageSize] = useState<number>(50);
   const [onlyMine, setOnlyMine] = useState(false);
   const [onlyUrgent, setOnlyUrgent] = useState(false);
   const [limitShow, setLimitShow] = useState(50);
@@ -332,8 +334,20 @@ export function useOrderSheet(origin: "impression" | "serigraphie") {
         designApproved,
       });
     }
+    if (sortBy === "oldest") {
+      groups.sort((a, b) => String(a.order?.date ?? "").localeCompare(String(b.order?.date ?? "")));
+    } else if (sortBy === "urgent") {
+      groups.sort((a, b) => {
+        const ua = a.order?.priority === "urgent" ? 0 : 1;
+        const ub = b.order?.priority === "urgent" ? 0 : 1;
+        if (ua !== ub) return ua - ub;
+        return String(b.order?.date ?? "").localeCompare(String(a.order?.date ?? ""));
+      });
+    } else if (sortBy === "client") {
+      groups.sort((a, b) => String(a.order?.customers?.name ?? "").localeCompare(String(b.order?.customers?.name ?? ""), "ar"));
+    }
     return groups;
-  }, [filtered]);
+  }, [filtered, sortBy]);
 
   const stats = useMemo(() => {
     return {
@@ -720,7 +734,7 @@ export function useOrderSheet(origin: "impression" | "serigraphie") {
     origin, infographes, serigraphes, photographers,
     me, channels, users, accountLabels, stockItems, separators, techOptions, envOptions, bomCache,
     month, setMonth, rows, filtered, groupedOrders, stats, carriedCount, loading,
-    limitShow, setLimitShow,
+    limitShow, setLimitShow, pageSize, setPageSize, sortBy, setSortBy,
     // فلاتر
     search, setSearch, fChannel, setFChannel, fWorker, setFWorker, fTech, setFTech, fEtat, setFEtat, fPrint, setFPrint,
     onlyMine, setOnlyMine, onlyUrgent, setOnlyUrgent,

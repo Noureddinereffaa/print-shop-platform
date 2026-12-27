@@ -20,7 +20,7 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
     onlyMine, setOnlyMine, onlyUrgent, setOnlyUrgent,
     canViewPage, canExport, canCreate,
     showSepInput, setShowSepInput, newSepText, setNewSepText, addSeparator,
-    month, setMonth, setLimitShow, limitShow,
+    month, setMonth, setLimitShow, limitShow, pageSize, setPageSize, sortBy, setSortBy,
     stats, carriedCount, myOpenOrderCount, loading, filtered, groupedOrders,
     drawerOpen, setDrawerOpen, appendTarget, setAppendTarget, detailsTarget, setDetailsTarget,
     printTarget, setPrintTarget, applyPrintPatch, userMap,
@@ -141,38 +141,61 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
       </div>
 
       {/* الفلاتر السريعة وملخص الحالة */}
-      <div className="mb-3 space-y-2 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
+      <div className="mb-3 space-y-2.5 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
         <div className="flex flex-wrap items-center gap-2">
-          <input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="🔍 بحث سريع: اسم العميل، الصنف، الملاحظة..."
-            className="min-w-[200px] flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs outline-none focus:border-rose-400 focus:bg-white"
-          />
-          <select value={fChannel} onChange={(e) => setFChannel(e.target.value)} className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs">
+          <div className="relative min-w-[220px] flex-1">
+            <input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="🔍 بحث سريع: اسم الزبون، الصنف، الملاحظة، رقم الطلب..."
+              className="w-full rounded-xl border border-slate-200 bg-slate-50 py-1.5 pr-3 pl-7 text-xs font-medium text-slate-800 outline-none transition focus:border-rose-400 focus:bg-white focus:ring-2 focus:ring-rose-100"
+            />
+            {search && (
+              <button
+                type="button"
+                onClick={() => setSearch("")}
+                className="absolute left-2 top-1/2 -translate-y-1/2 rounded-full px-1 text-[11px] font-bold text-slate-400 hover:bg-slate-200 hover:text-slate-700"
+                title="مسح البحث"
+              >
+                ✕
+              </button>
+            )}
+          </div>
+          <select value={fChannel} onChange={(e) => setFChannel(e.target.value)} className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 outline-none focus:border-rose-400">
             <option value="">كل القنوات</option>
             {channels.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
           {origin === "impression" && (
-            <select value={fTech} onChange={(e) => setFTech(e.target.value)} className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs">
+            <select value={fTech} onChange={(e) => setFTech(e.target.value)} className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 outline-none focus:border-rose-400">
               <option value="">كل التقنيات</option>
               {techOptions.map((t) => <option key={t} value={t}>{t}</option>)}
             </select>
           )}
-          <select value={fWorker} onChange={(e) => setFWorker(e.target.value)} className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs">
+          <select value={fWorker} onChange={(e) => setFWorker(e.target.value)} className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 outline-none focus:border-rose-400">
             <option value="">كل الفريق</option>
             {users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
           </select>
-          <select value={fPrint} onChange={(e) => setFPrint(e.target.value)} className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-bold">
+          <select value={fPrint} onChange={(e) => setFPrint(e.target.value)} className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-700 outline-none focus:border-rose-400">
             <option value="">🖨 كل حالات الطباعة</option>
             <option value="non_imprime">⚪ Non imprimé</option>
             <option value="imprime">🟢 Imprimé</option>
             <option value="reimprime">🟠 Réimprimé</option>
           </select>
+          <select
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value as any)}
+            className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 outline-none focus:border-rose-400"
+            title="ترتيب الجدول"
+          >
+            <option value="newest">↕ الأحدث أولاً</option>
+            <option value="oldest">↕ الأقدم أولاً</option>
+            <option value="urgent">🔥 العاجل أولاً</option>
+            <option value="client">أ-ي اسم الزبون</option>
+          </select>
           <button
             type="button"
             onClick={() => setOnlyMine((v) => !v)}
-            className={"flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold " + (onlyMine ? "border-rose-600 bg-rose-600 text-white" : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100")}
+            className={"flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition " + (onlyMine ? "border-rose-600 bg-rose-600 text-white shadow-sm" : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100")}
           >
             <span>مهامي ({me?.name ?? "…"})</span>
             {myOpenOrderCount > 0 && (
@@ -184,9 +207,18 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
           <button
             type="button"
             onClick={() => setOnlyUrgent((v) => !v)}
-            className={"rounded-xl border px-3 py-1.5 text-xs font-bold " + (onlyUrgent ? "border-red-600 bg-red-600 text-white" : "border-slate-200 bg-slate-50 text-red-700")}
+            className={"rounded-xl border px-3 py-1.5 text-xs font-bold transition " + (onlyUrgent ? "border-red-600 bg-red-600 text-white shadow-sm" : "border-slate-200 bg-slate-50 text-red-700 hover:bg-red-50")}
           >
             🔥 عاجل / Montage
+          </button>
+          <button
+            type="button"
+            onClick={() => loadRows(true)}
+            disabled={loading}
+            className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-600 transition hover:bg-slate-50 disabled:opacity-50"
+            title="تحديث البيانات"
+          >
+            ↻
           </button>
         </div>
 
@@ -194,11 +226,11 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2 text-[11px]">
           <div className="flex flex-wrap items-center gap-1.5">
             {[
-              { v: "", l: `الكل (${fmtNum(stats.clients)} زبون • ${fmtNum(stats.total)} صنف)`, cls: "bg-slate-900 text-white", off: "bg-slate-100 text-slate-700" },
-              { v: "en_attente", l: `En attente (${stats.attente})`, cls: "bg-slate-700 text-white", off: "bg-slate-100 text-slate-600" },
-              { v: "en_cours", l: `En cours (${stats.cours})`, cls: "bg-amber-500 text-white", off: "bg-amber-100 text-amber-800" },
-              { v: "finie", l: `Finie (${stats.finie})`, cls: "bg-emerald-600 text-white", off: "bg-emerald-100 text-emerald-800" },
-              { v: "annule", l: `Annulé (${stats.annule})`, cls: "bg-rose-600 text-white", off: "bg-rose-100 text-rose-700" },
+              { v: "", l: `الكل (${fmtNum(stats.clients)} زبون • ${fmtNum(stats.total)} صنف)`, cls: "bg-slate-900 text-white shadow-sm", off: "bg-slate-100 text-slate-700" },
+              { v: "en_attente", l: `En attente (${stats.attente})`, cls: "bg-slate-700 text-white shadow-sm", off: "bg-slate-100 text-slate-600" },
+              { v: "en_cours", l: `En cours (${stats.cours})`, cls: "bg-amber-500 text-white shadow-sm", off: "bg-amber-100 text-amber-800" },
+              { v: "finie", l: `Finie (${stats.finie})`, cls: "bg-emerald-600 text-white shadow-sm", off: "bg-emerald-100 text-emerald-800" },
+              { v: "annule", l: `Annulé (${stats.annule})`, cls: "bg-rose-600 text-white shadow-sm", off: "bg-rose-100 text-rose-700" },
             ].map((p) => (
               <button
                 key={p.v}
@@ -218,7 +250,7 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
           {(fChannel || fTech || fWorker || fEtat || fPrint || onlyMine || onlyUrgent || search) && (
             <button
               onClick={() => { setSearch(""); setFChannel(""); setFTech(""); setFWorker(""); setFEtat(""); setFPrint(""); setOnlyMine(false); setOnlyUrgent(false); }}
-              className="font-bold text-rose-600 hover:underline"
+              className="rounded-lg bg-rose-50 px-2.5 py-1 font-bold text-rose-600 transition hover:bg-rose-100"
             >
               مسح الفلاتر ✕
             </button>
@@ -246,12 +278,41 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
       )}
 
       {loading ? (
-        <div className="rounded-2xl border border-slate-200 bg-white py-16 text-center text-sm text-slate-400">
-          جارٍ تحميل جدول {monthLabel(month)}…
+        <div className="space-y-2 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+          <div className="flex items-center justify-between text-xs font-bold text-slate-400">
+            <span>جارٍ تحميل جدول {monthLabel(month)}…</span>
+            <span className="h-3 w-20 animate-pulse rounded bg-slate-200" />
+          </div>
+          {[1, 2, 3, 4, 5].map((i) => (
+            <div key={i} className="h-12 animate-pulse rounded-xl bg-slate-100" />
+          ))}
         </div>
       ) : filtered.length === 0 ? (
-        <div className="rounded-2xl border-2 border-dashed border-slate-200 bg-white py-14 text-center text-sm text-slate-400">
-          لا توجد طلبات مطابقة في هذا العرض — اضغط <b>+ طلب جديد</b> لإضافة أول طلب.
+        <div className="rounded-2xl border-2 border-dashed border-slate-200 bg-white py-14 text-center">
+          <div className="text-sm font-bold text-slate-600">
+            {(fChannel || fTech || fWorker || fEtat || fPrint || onlyMine || onlyUrgent || search)
+              ? "لا توجد طلبات مطابقة للفلاتر المحددة"
+              : `لا توجد طلبات مسجلة في ${monthLabel(month)}`}
+          </div>
+          <div className="mt-2 flex items-center justify-center gap-2">
+            {(fChannel || fTech || fWorker || fEtat || fPrint || onlyMine || onlyUrgent || search) ? (
+              <button
+                type="button"
+                onClick={() => { setSearch(""); setFChannel(""); setFTech(""); setFWorker(""); setFEtat(""); setFPrint(""); setOnlyMine(false); setOnlyUrgent(false); }}
+                className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100"
+              >
+                مسح جميع الفلاتر
+              </button>
+            ) : canCreate ? (
+              <button
+                type="button"
+                onClick={() => { setAppendTarget(null); setDrawerOpen(true); }}
+                className="rounded-xl bg-rose-600 px-4 py-2 text-xs font-extrabold text-white shadow-sm hover:bg-rose-700"
+              >
+                + إضافة أول طلب
+              </button>
+            ) : null}
+          </div>
         </div>
       ) : (
         <>
@@ -259,16 +320,37 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
 
           <CardsView sheet={s} visibleGroups={visibleGroups} />
 
-          {groupedOrders.length > limitShow && (
-            <div className="mt-4 text-center">
-              <button
-                onClick={() => setLimitShow((n) => n + 60)}
-                className="rounded-xl border border-slate-200 bg-white px-6 py-2 text-xs font-bold text-slate-700 shadow-sm hover:bg-slate-50"
-              >
-                عرض المزيد ({visibleGroups.length} من {groupedOrders.length} زبون)
-              </button>
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-2.5 text-xs shadow-sm">
+            <div className="font-semibold text-slate-500">
+              عرض <b className="text-slate-800">{visibleGroups.length}</b> من أصل <b className="text-slate-800">{groupedOrders.length}</b> زبون
             </div>
-          )}
+            <div className="flex items-center gap-2">
+              <label className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-500">
+                <span>حجم الصفحة:</span>
+                <select
+                  value={pageSize}
+                  onChange={(e) => {
+                    const n = Number(e.target.value);
+                    setPageSize(n);
+                    setLimitShow(n);
+                  }}
+                  className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-xs font-bold text-slate-700"
+                >
+                  {[30, 50, 100, 200].map((n) => (
+                    <option key={n} value={n}>{n}</option>
+                  ))}
+                </select>
+              </label>
+              {groupedOrders.length > limitShow && (
+                <button
+                  onClick={() => setLimitShow((n) => n + pageSize)}
+                  className="rounded-xl bg-slate-900 px-4 py-1.5 text-xs font-bold text-white shadow-sm hover:bg-slate-800"
+                >
+                  عرض +{Math.min(pageSize, groupedOrders.length - limitShow)} زبون
+                </button>
+              )}
+            </div>
+          </div>
         </>
       )}
 

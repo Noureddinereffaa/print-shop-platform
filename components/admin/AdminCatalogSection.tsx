@@ -16,20 +16,32 @@ export default function AdminCatalogSection({ ap }: { ap: AdminPanelController }
               <div className="text-sm font-extrabold text-slate-800">كتالوج المنتجات ووصفات الاستهلاك BOM ({filteredProds.length})</div>
               {!isManager && <div className="text-[11px] text-slate-400">أسعار التكلفة مخفية — سجّل الدخول بحساب المدير لتعديل الأسعار</div>}
             </div>
-            <div className="flex gap-2">
-              <input
-                value={prodSearch}
-                onChange={(e) => setProdSearch(e.target.value)}
-                placeholder="🔍 بحث في الـ 202+ منتج..."
-                className="w-60 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs"
-              />
+            <div className="flex flex-wrap gap-2">
+              <div className="relative">
+                <input
+                  value={prodSearch}
+                  onChange={(e) => setProdSearch(e.target.value)}
+                  placeholder="🔍 بحث في الـ 202+ منتج..."
+                  className="w-60 rounded-xl border border-slate-200 bg-slate-50 py-1.5 pr-3 pl-7 text-xs outline-none focus:border-rose-400 focus:bg-white"
+                />
+                {prodSearch && (
+                  <button
+                    type="button"
+                    onClick={() => setProdSearch("")}
+                    className="absolute left-2 top-1/2 -translate-y-1/2 text-[11px] font-bold text-slate-400 hover:text-slate-700"
+                    title="مسح البحث"
+                  >
+                    ✕
+                  </button>
+                )}
+              </div>
               <button
                 onClick={() => {
                   setEditProd(null);
                   setProdForm({ name: "", category: "Impression", default_technique: techList[0] ?? "Impression", unit: "pcs", min_qty: "", sous_traitant_cost: "" });
                   setProdFormOpen(true);
                 }}
-                className="rounded-xl bg-rose-600 px-3 py-1.5 text-xs font-extrabold text-white"
+                className="rounded-xl bg-rose-600 px-3 py-1.5 text-xs font-extrabold text-white shadow-sm hover:bg-rose-700"
               >
                 + منتج جديد
               </button>
@@ -37,6 +49,11 @@ export default function AdminCatalogSection({ ap }: { ap: AdminPanelController }
           </div>
 
           <div className="max-h-[480px] overflow-y-auto divide-y divide-slate-100">
+            {filteredProds.length === 0 && (
+              <div className="py-10 text-center text-xs font-semibold text-slate-400">
+                لا توجد منتجات مطابقة لبحثك «{prodSearch}»
+              </div>
+            )}
             {filteredProds.map((p) => {
               const a = p.attributes_json ?? {};
               return (
