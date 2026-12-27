@@ -5,7 +5,9 @@ import { OrderSheetController } from "@/components/orders/useOrderSheet";
 export default function OrdersCardsView({ sheet, visibleGroups }: { sheet: OrderSheetController; visibleGroups: any[] }) {
   const {
     origin,
+    accountLabels,
     infographes, serigraphes,
+    canCreate, canChangeEtat, canComplete, canUpload, canModifyOrder,
     updateOrderInfographe, toggleOrderMontage, completeWholeOrder,
     updateLineEtat, patchLine, moveQueue,
     setAppendTarget, setDrawerOpen, setPhotoModal, triggerPhotoUpload, setDetailsTarget,
@@ -22,6 +24,8 @@ export default function OrdersCardsView({ sheet, visibleGroups }: { sheet: Order
               const orderClosed = g.order?.etat === "finie" || g.order?.etat === "annule";
               const activeLines = g.lines.filter((l: any) => l.etat !== "annule");
               const allLinesFinie = activeLines.length > 0 && activeLines.every((l: any) => l.etat === "finie");
+              const editableOrder = canModifyOrder(g.order);
+              const ownerLabel = g.order?.created_by_account_id ? accountLabels.get(g.order.created_by_account_id) : null;
               return (
                 <div key={g.orderId} className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
                   <div className="space-y-1.5 border-b border-slate-100 bg-slate-50/80 px-3 py-2">
@@ -31,6 +35,9 @@ export default function OrdersCardsView({ sheet, visibleGroups }: { sheet: Order
                           {ch?.name}
                         </span>
                         <span className="text-xs font-extrabold text-slate-900">{g.order?.customers?.name}</span>
+                        {!editableOrder && ownerLabel && (
+                          <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[9px] font-bold text-slate-500">🔒 {ownerLabel}</span>
+                        )}
                         <span className="rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-bold text-slate-700">{g.etatSummary.doneCount}/{g.etatSummary.totalCount} منتهي</span>
                         {isUrgent && <span className="rounded bg-red-600 px-1.5 py-0.5 text-[9px] font-bold text-white">Urgent</span>}
                         {g.carried && <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[9px] font-bold text-amber-800">مُرحَّل</span>}
@@ -41,50 +48,57 @@ export default function OrdersCardsView({ sheet, visibleGroups }: { sheet: Order
                     {/* Infographe + Montage + إتمام الطلب مرة واحدة للزبون على الهاتف */}
                     <div className="flex flex-wrap items-center gap-1.5">
                       <select
+                        disabled={!editableOrder}
                         value={g.infographeId}
                         onChange={(e) => updateOrderInfographe(g, e.target.value)}
-                        className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-semibold"
+                        className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-semibold disabled:opacity-60"
                       >
                         <option value="">Infographe: —</option>
                         {infographes.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
                       </select>
                       <button
+                        disabled={!editableOrder}
                         onClick={() => toggleOrderMontage(g)}
-                        className={"rounded-lg px-2 py-1 text-[10px] font-bold " + (g.hasMontage ? "bg-red-600 text-white" : "border border-slate-200 bg-white text-slate-500")}
+                        className={"rounded-lg px-2 py-1 text-[10px] font-bold disabled:opacity-60 " + (g.hasMontage ? "bg-red-600 text-white" : "border border-slate-200 bg-white text-slate-500")}
                       >
                         Montage
                       </button>
                       {!orderClosed ? (
-                        <button
-                          onClick={() => completeWholeOrder(g)}
-                          className={
-                            "rounded-lg px-2.5 py-1 text-[10px] font-extrabold " +
-                            (allLinesFinie ? "bg-emerald-600 text-white" : "border border-emerald-300 bg-emerald-50 text-emerald-800")
-                          }
-                        >
-                          {allLinesFinie ? "✓ إتمام الطلب كاملاً" : "✓ إتمام الكل"}
-                        </button>
+                        canComplete && (
+                          <button
+                            onClick={() => completeWholeOrder(g)}
+                            className={
+                              "rounded-lg px-2.5 py-1 text-[10px] font-extrabold " +
+                              (allLinesFinie ? "bg-emerald-600 text-white" : "border border-emerald-300 bg-emerald-50 text-emerald-800")
+                            }
+                          >
+                            {allLinesFinie ? "✓ إتمام الطلب كاملاً" : "✓ إتمام الكل"}
+                          </button>
+                        )
                       ) : (
                         <span className="rounded-lg bg-emerald-100 px-2 py-1 text-[10px] font-bold text-emerald-800">مكتمل ✓</span>
                       )}
-                      <button
-                        onClick={() => {
-                          setAppendTarget({
-                            orderId: g.orderId,
-                            customerName: g.order?.customers?.name ?? "",
-                            channelName: ch?.name ?? "",
-                            date: g.order?.date ?? "",
-                            infographeId: g.infographeId,
-                            etat: groupEtat,
-                            remarque: g.remarqueText,
-                            montage: g.hasMontage,
-                          });
-                          setDrawerOpen(true);
-                        }}
-                        className="mr-auto rounded-lg bg-rose-50 px-2 py-1 text-[10px] font-bold text-rose-700"
-                      >
-                        + صنف
-                      </button>
+                      {canCreate && editableOrder && (
+                        <button
+                          onClick={() => {
+                            setAppendTarget({
+                              orderId: g.orderId,
+                              customerName: g.order?.customers?.name ?? "",
+                              channelName: ch?.name ?? "",
+                              date: g.order?.date ?? "",
+                              infographeId: g.infographeId,
+                              photographerId: g.photographerId,
+                              etat: groupEtat,
+                              remarque: g.remarqueText,
+                              montage: g.hasMontage,
+                            });
+                            setDrawerOpen(true);
+                          }}
+                          className="mr-auto rounded-lg bg-rose-50 px-2 py-1 text-[10px] font-bold text-rose-700"
+                        >
+                          + صنف
+                        </button>
+                      )}
                     </div>
                     {g.remarqueText && <div className="text-[11px] text-slate-600">📝 {g.remarqueText}</div>}
                   </div>
@@ -100,9 +114,10 @@ export default function OrdersCardsView({ sheet, visibleGroups }: { sheet: Order
                           </div>
                           <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                             <select
+                              disabled={!canChangeEtat}
                               value={r.etat}
                               onChange={(e) => updateLineEtat(r, e.target.value as Etat)}
-                              className={"rounded-full border px-2.5 py-0.5 text-[11px] font-bold " + ETAT_STYLE[r.etat as Etat]}
+                              className={"rounded-full border px-2.5 py-0.5 text-[11px] font-bold disabled:opacity-70 " + ETAT_STYLE[r.etat as Etat]}
                             >
                               <option value="en_attente">En attente</option>
                               <option value="en_cours">En cours</option>
@@ -114,9 +129,10 @@ export default function OrdersCardsView({ sheet, visibleGroups }: { sheet: Order
                                 <button onClick={() => moveQueue(r.id, -1)} className="rounded border border-slate-200 bg-white px-2 py-0.5 text-xs">▲</button>
                                 <button onClick={() => moveQueue(r.id, 1)} className="rounded border border-slate-200 bg-white px-2 py-0.5 text-xs">▼</button>
                                 <select
+                                  disabled={!editableOrder}
                                   value={r.serigraphe_id ?? ""}
                                   onChange={(e) => patchLine(r.id, { serigraphe_id: e.target.value || null })}
-                                  className="rounded-lg border border-slate-200 bg-white px-2 py-0.5 text-[11px]"
+                                  className="rounded-lg border border-slate-200 bg-white px-2 py-0.5 text-[11px] disabled:opacity-60"
                                 >
                                   <option value="">Sérigraphe</option>
                                   {serigraphes.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
@@ -128,9 +144,11 @@ export default function OrdersCardsView({ sheet, visibleGroups }: { sheet: Order
                                 📷 {photos.length}
                               </button>
                             )}
-                            <button onClick={() => triggerPhotoUpload(r.id)} className="rounded-lg border border-slate-200 bg-white px-2 py-0.5 text-[11px] text-slate-600">
-                              + مرفق
-                            </button>
+                            {canUpload && editableOrder && (
+                              <button onClick={() => triggerPhotoUpload(r.id)} className="rounded-lg border border-slate-200 bg-white px-2 py-0.5 text-[11px] text-slate-600">
+                                + مرفق
+                              </button>
+                            )}
                             <button
                               onClick={() => setDetailsTarget({ order: g.order, line: r, allOrderLines: g.lines })}
                               className="rounded-lg border border-slate-200 bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-700"

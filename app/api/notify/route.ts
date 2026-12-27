@@ -3,16 +3,22 @@
 // يُستدعى: POST /api/notify { "to": "213xxxxxxxxx", "body": "..." } مع ترويسة x-notify-secret
 import { NextResponse } from "next/server";
 import { getServiceSupabase, isAuthorizedNotifyRequest } from "@/lib/pushServer";
+import { getSessionAccount } from "@/lib/authServer";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(req: Request) {
   try {
-    if (!isAuthorizedNotifyRequest(req)) {
-      return NextResponse.json(
-        { error: "غير مصرح — NOTIFY_SECRET مطلوب في الترويسة x-notify-secret أو ?secret=" },
-        { status: 401 }
-      );
+    const hasSecret = isAuthorizedNotifyRequest(req);
+    if (!hasSecret) {
+      const me = await getSessionAccount();
+      const isAdmin = me && (me.group_type === "admin" || Boolean(me.permissions?.view_admin));
+      if (!isAdmin) {
+        return NextResponse.json(
+          { error: "غير مصرح — يتطلب جلسة أدمن أو NOTIFY_SECRET" },
+          { status: 401 }
+        );
+      }
     }
     const { to, body } = await req.json();
     if (!to || !body) return NextResponse.json({ error: "to و body مطلوبان" }, { status: 400 });

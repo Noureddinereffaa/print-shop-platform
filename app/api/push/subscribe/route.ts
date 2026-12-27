@@ -1,16 +1,20 @@
 import { NextResponse } from "next/server";
 import { getServiceSupabase } from "@/lib/pushServer";
+import { getSessionAccount } from "@/lib/authServer";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(req: Request) {
   try {
+    const me = await getSessionAccount();
+    if (!me) return NextResponse.json({ error: "غير مصرح" }, { status: 401 });
+
     const { userId, subscription } = await req.json();
     const endpoint = subscription?.endpoint;
     const p256dh = subscription?.keys?.p256dh;
     const auth = subscription?.keys?.auth;
 
-    if (!userId || !endpoint || !p256dh || !auth) {
+    if (!userId || !endpoint || !p256dh || !auth || !String(endpoint).startsWith("https://")) {
       return NextResponse.json({ error: "بيانات الاشتراك غير مكتملة" }, { status: 400 });
     }
 
@@ -35,6 +39,9 @@ export async function POST(req: Request) {
 
 export async function DELETE(req: Request) {
   try {
+    const me = await getSessionAccount();
+    if (!me) return NextResponse.json({ error: "غير مصرح" }, { status: 401 });
+
     const { endpoint } = await req.json();
     if (!endpoint) return NextResponse.json({ error: "endpoint مطلوب" }, { status: 400 });
     const db = getServiceSupabase();

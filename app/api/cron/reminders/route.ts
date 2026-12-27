@@ -1,11 +1,16 @@
 import { NextResponse } from "next/server";
 import { getServiceSupabase, isAuthorizedNotifyRequest, sendWebPushToUsers } from "@/lib/pushServer";
+import { getSessionAccount } from "@/lib/authServer";
 
 export const dynamic = "force-dynamic";
 
 async function runReminders(req: Request) {
   if (!isAuthorizedNotifyRequest(req)) {
-    return NextResponse.json({ error: "غير مصرح" }, { status: 401 });
+    const me = await getSessionAccount();
+    const isAdmin = me && (me.group_type === "admin" || Boolean(me.permissions?.view_admin));
+    if (!isAdmin) {
+      return NextResponse.json({ error: "غير مصرح" }, { status: 401 });
+    }
   }
 
   const db = getServiceSupabase();

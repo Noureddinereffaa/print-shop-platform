@@ -32,6 +32,7 @@ export async function logoutAccount() {
   clearAccountCache();
   await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
   if (typeof window !== "undefined") {
+    localStorage.removeItem("me_id");
     window.location.href = "/login";
   }
 }

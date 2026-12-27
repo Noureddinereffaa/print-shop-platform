@@ -4,35 +4,28 @@ import { getSessionAccount } from "@/lib/authServer";
 
 export const dynamic = "force-dynamic";
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export async function POST(req: Request) {
   try {
-    // حماية: جلسة صالحة إلزامية + إما أدمن أو إشعارات لنفسه فقط
     const me = await getSessionAccount();
     if (!me) {
       return NextResponse.json({ error: "غير مصرح — يرجى تسجيل الدخول" }, { status: 401 });
     }
 
     const { userId, userIds, title, body, link, tag, insertNotification } = await req.json();
-    const targets: string[] = Array.isArray(userIds) ? userIds : userId ? [userId] : [];
-    if (targets.length === 0 || !title || !body) {
+    const rawTargets: string[] = Array.isArray(userIds) ? userIds : userId ? [userId] : [];
+    const targets = rawTargets.filter((t) => typeof t === "string" && UUID_RE.test(t)).slice(0, 20);
+    if (targets.length === 0 || typeof title !== "string" || !title.trim() || typeof body !== "string" || !body.trim()) {
       return NextResponse.json({ error: "userId و title و body مطلوبة" }, { status: 400 });
-    }
-
-    const isPrivileged = me.group_type === "admin" || Boolean(me.permissions?.view_admin);
-    if (!isPrivileged) {
-      // غير الأدمن: إشعارات لنفسه فقط (عبر المستخدم المرتبط بحسابه)
-      const self = me.linked_user_id ?? me.id;
-      if (targets.some((t) => t !== self)) {
-        return NextResponse.json({ error: "غير مصرح — يمكنك الإشعار لحسابك فقط" }, { status: 403 });
-      }
     }
 
     const res = await sendWebPushToUsers({
       userIds: targets,
-      title,
-      body,
-      link,
-      tag,
+      title: title.trim().slice(0, 140),
+      body: body.trim().slice(0, 400),
+      link: typeof link === "string" && link.startsWith("/") ? link : "/impression",
+      tag: typeof tag === "string" ? tag.slice(0, 80) : undefined,
       insertNotification: insertNotification ?? true,
     });
     return NextResponse.json(res);

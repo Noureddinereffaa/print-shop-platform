@@ -110,8 +110,9 @@ export default function OrdersTableView({ sheet, visibleGroups }: { sheet: Order
                                 </span>
                               )}
                               <button
+                                disabled={!editableOrder}
                                 onClick={() => toggleUrgent(g.orderId, g.order?.priority)}
-                                className={"rounded px-1 py-0.5 text-[9px] font-bold " + (isUrgent ? "bg-red-600 text-white" : "bg-slate-100 text-slate-400 hover:text-red-600")}
+                                className={"rounded px-1 py-0.5 text-[9px] font-bold disabled:opacity-60 " + (isUrgent ? "bg-red-600 text-white" : "bg-slate-100 text-slate-400 hover:text-red-600")}
                                 title="تبديل عاجل"
                               >
                                 {isUrgent ? "Urgent" : "عادي"}
@@ -211,9 +212,10 @@ export default function OrdersTableView({ sheet, visibleGroups }: { sheet: Order
                         {isFirst && (
                           <td rowSpan={span} className={`border-l border-slate-200 px-1 py-1.5 align-top ${zebra}`}>
                             <select
+                              disabled={!editableOrder}
                               value={g.infographeId}
                               onChange={(e) => updateOrderInfographe(g, e.target.value)}
-                              className="w-full rounded-lg border border-slate-200 bg-white px-1 py-1 text-[10px] font-semibold text-slate-700"
+                              className="w-full rounded-lg border border-slate-200 bg-white px-1 py-1 text-[10px] font-semibold text-slate-700 disabled:opacity-60"
                             >
                               <option value="">—</option>
                               {infographes.map((u) => (
@@ -222,8 +224,9 @@ export default function OrdersTableView({ sheet, visibleGroups }: { sheet: Order
                             </select>
                             {g.infographeId && (
                               <button
+                                disabled={!editableOrder}
                                 onClick={() => toggleOrderDesignApproved(g)}
-                                className={"mt-1 w-full rounded px-1 py-0.5 text-[9px] font-bold " + (g.designApproved ? "bg-emerald-100 text-emerald-800" : "bg-slate-100 text-slate-500 hover:bg-emerald-50")}
+                                className={"mt-1 w-full rounded px-1 py-0.5 text-[9px] font-bold disabled:opacity-60 " + (g.designApproved ? "bg-emerald-100 text-emerald-800" : "bg-slate-100 text-slate-500 hover:bg-emerald-50")}
                                 title="تأكيد جاهزية التصميم BAT"
                               >
                                 {g.designApproved ? "BAT ✓" : "تصميم…"}
@@ -236,6 +239,7 @@ export default function OrdersTableView({ sheet, visibleGroups }: { sheet: Order
                         {origin === "impression" && (
                           <td className="px-1 py-1.5 align-top">
                             <select
+                              disabled={!editableOrder}
                               value={r.technique}
                               onChange={async (e) => {
                                 const t = e.target.value;
@@ -347,7 +351,7 @@ export default function OrdersTableView({ sheet, visibleGroups }: { sheet: Order
 
                         {/* Quantité (قابل للتعديل السريع بالنقر) */}
                         <td className="px-1 py-1.5 text-center align-top">
-                          {editQtyId === r.id ? (
+                          {editQtyId === r.id && editableOrder ? (
                             <input
                               autoFocus
                               value={editQtyVal}
@@ -368,9 +372,10 @@ export default function OrdersTableView({ sheet, visibleGroups }: { sheet: Order
                             />
                           ) : (
                             <button
+                              disabled={!editableOrder}
                               onClick={() => { setEditQtyId(r.id); setEditQtyVal(String(r.qty_detail ?? r.quantite)); }}
-                              className="inline-block max-w-full truncate rounded-md bg-slate-900 px-1.5 py-0.5 font-mono text-[10px] font-bold text-white hover:bg-rose-600"
-                              title="اضغط لتعديل الكمية"
+                              className="inline-block max-w-full truncate rounded-md bg-slate-900 px-1.5 py-0.5 font-mono text-[10px] font-bold text-white hover:bg-rose-600 disabled:hover:bg-slate-900"
+                              title={editableOrder ? "اضغط لتعديل الكمية" : "عرض فقط"}
                             >
                               {r.qty_detail === "غير محدد" ? "—" : (r.qty_detail ?? fmtNum(r.quantite))}
                             </button>
@@ -381,6 +386,7 @@ export default function OrdersTableView({ sheet, visibleGroups }: { sheet: Order
                         {origin === "impression" ? (
                           <td className="px-1 py-1.5 align-top">
                             <select
+                              disabled={!editableOrder}
                               value={envDest}
                               onChange={async (e) => {
                                 const v = e.target.value;
@@ -394,7 +400,7 @@ export default function OrdersTableView({ sheet, visibleGroups }: { sheet: Order
                                   });
                                 }
                               }}
-                              className="w-full rounded-lg border border-slate-200 bg-white px-1 py-1 text-[10px]"
+                              className="w-full rounded-lg border border-slate-200 bg-white px-1 py-1 text-[10px] disabled:opacity-60"
                             >
                               <option value="">داخلي</option>
                               {envOptions.map((o) => <option key={o} value={o}>{o}</option>)}
@@ -403,6 +409,7 @@ export default function OrdersTableView({ sheet, visibleGroups }: { sheet: Order
                         ) : (
                           <td className="px-1 py-1.5 align-top">
                             <select
+                              disabled={!editableOrder}
                               value={r.serigraphe_id ?? ""}
                               onChange={async (e) => {
                                 const uid = e.target.value || null;
@@ -416,7 +423,7 @@ export default function OrdersTableView({ sheet, visibleGroups }: { sheet: Order
                                   );
                                 }
                               }}
-                              className="w-full rounded-lg border border-slate-200 bg-white px-1 py-1 text-[10px] font-bold text-slate-800"
+                              className="w-full rounded-lg border border-slate-200 bg-white px-1 py-1 text-[10px] font-bold text-slate-800 disabled:opacity-60"
                             >
                               <option value="">—</option>
                               {serigraphes.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
