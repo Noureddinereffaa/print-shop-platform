@@ -94,11 +94,16 @@ begin
     return jsonb_build_object('ok', false, 'error', 'Invalid print result');
   end if;
 
+  -- قفل صف الطلب أولاً لمنع تضارب طلبين متزامنين بنفس المفتاح
+  select * into v_order from orders where id = p_order_id for update;
+  if not found then
+    return jsonb_build_object('ok', false, 'error', 'الطلب غير موجود');
+  end if;
+
   -- منع التكرار عند النقر المتكرر أو الطلبات المتزامنة بنفس idempotency_key
   if p_idempotency_key is not null and length(trim(p_idempotency_key)) > 0 then
     select * into v_existing from order_print_logs where idempotency_key = p_idempotency_key limit 1;
     if found then
-      select * into v_order from orders where id = v_existing.order_id;
       return jsonb_build_object(
         'ok', true,
         'deduplicated', true,
@@ -108,12 +113,6 @@ begin
         'log', row_to_json(v_existing)
       );
     end if;
-  end if;
-
-  -- قفل صف الطلب لمنع تضارب طلبين متزامنين
-  select * into v_order from orders where id = p_order_id for update;
-  if not found then
-    return jsonb_build_object('ok', false, 'error', 'الطلب غير موجود');
   end if;
 
   v_print_type := case when coalesce(v_order.print_count, 0) = 0 then 'first_print' else 'reprint' end;

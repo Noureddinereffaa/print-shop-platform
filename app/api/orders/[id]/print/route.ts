@@ -63,21 +63,32 @@ export async function POST(req: Request, { params }: { params: { id: string } })
 
     const db = getServiceSupabase();
 
-    // التحقق من وجود سبب عند إعادة الطباعة إذا كانت طباعة ناجحة
+    // التحقق من وجود سبب عند إعادة الطباعة (مع استثناء الطلبات المكررة بنفس idempotencyKey)
     if (result === "success") {
-      const { data: cur } = await db
-        .from("orders")
-        .select("print_count")
-        .eq("id", orderId)
-        .maybeSingle();
-      if (!cur) {
-        return NextResponse.json({ error: "الطلب غير موجود" }, { status: 404 });
+      let alreadyRecorded = false;
+      if (idempotencyKey) {
+        const { data: dup } = await db
+          .from("order_print_logs")
+          .select("id")
+          .eq("idempotency_key", idempotencyKey)
+          .maybeSingle();
+        if (dup) alreadyRecorded = true;
       }
-      if (Number(cur.print_count ?? 0) > 0 && !reason) {
-        return NextResponse.json(
-          { error: "يرجى تحديد سبب إعادة الطباعة" },
-          { status: 400 }
-        );
+      if (!alreadyRecorded) {
+        const { data: cur } = await db
+          .from("orders")
+          .select("print_count")
+          .eq("id", orderId)
+          .maybeSingle();
+        if (!cur) {
+          return NextResponse.json({ error: "الطلب غير موجود" }, { status: 404 });
+        }
+        if (Number(cur.print_count ?? 0) > 0 && !reason) {
+          return NextResponse.json(
+            { error: "يرجى تحديد سبب إعادة الطباعة" },
+            { status: 400 }
+          );
+        }
       }
     }
 
