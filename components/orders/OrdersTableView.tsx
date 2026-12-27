@@ -52,12 +52,12 @@ export default function OrdersTableView({ sheet, visibleGroups }: { sheet: Order
                   const zebra = groupIdx % 2 === 1 ? "bg-slate-50/40" : "bg-white";
                   const groupEtat = g.etatSummary.etat;
                   const orderClosed = g.order?.etat === "finie" || g.order?.etat === "annule";
-                  const activeLines = g.lines.filter((l) => l.etat !== "annule");
-                  const allLinesFinie = activeLines.length > 0 && activeLines.every((l) => l.etat === "finie");
+                  const activeLines = g.lines.filter((l: any) => l.etat !== "annule");
+                  const allLinesFinie = activeLines.length > 0 && activeLines.every((l: any) => l.etat === "finie");
                   const editableOrder = canModifyOrder(g.order);
                   const ownerLabel = g.order?.created_by_account_id ? accountLabels.get(g.order.created_by_account_id) : null;
 
-                  return g.lines.map((r, lineIdx) => {
+                  return g.lines.map((r: any, lineIdx: number) => {
                     const isFirst = lineIdx === 0;
                     const photos = (r.assets ?? []).filter((a: any) => ["photo", "mockup", "bat", "video"].includes(a.kind));
                     const envDest = r.external_jobs?.[0]?.destination ?? r.attributes?.envoyer_pour ?? "";

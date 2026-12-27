@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { getMe } from "@/lib/me";
+import type { AppendOrderTarget } from "@/components/QuickOrderDrawer";
 import {
   BomCatalogCache,
   computeBomRequirements,
@@ -705,6 +706,7 @@ export function useOrderSheet(origin: "impression" | "serigraphie") {
 
   return {
     // بيانات
+    origin, infographes, serigraphes, photographers,
     me, channels, users, accountLabels, stockItems, separators, techOptions, envOptions, bomCache,
     month, setMonth, rows, filtered, groupedOrders, stats, carriedCount, loading,
     limitShow, setLimitShow,

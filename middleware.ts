@@ -71,12 +71,15 @@ export async function middleware(req: NextRequest) {
     return NextResponse.redirect(errUrl);
   }
 
-  // السماح بالملفات الثابتة ومسارات النظام والدخول/الخروج فقط
-  // (auth/me و auth/accounts أصبحتا محميتين بالجلسة)
+  // السماح بالملفات الثابتة ومسارات النظام والدخول/الخروج وجلب بطاقات الدخول
+  // (auth/me محمية بالجلسة، وnotify وcron/reminders محمية داخلياً بـ NOTIFY_SECRET)
   if (
     pathname.startsWith("/_next") ||
     pathname === "/api/auth/login" ||
     pathname === "/api/auth/logout" ||
+    pathname === "/api/auth/accounts" ||
+    pathname === "/api/cron/reminders" ||
+    pathname === "/api/notify" ||
     pathname === "/api/health" ||
     pathname === "/login" ||
     pathname === "/sw.js" ||

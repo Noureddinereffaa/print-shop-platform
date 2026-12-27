@@ -6,7 +6,7 @@ import TableView from "@/components/orders/OrdersTableView";
 import CardsView from "@/components/orders/OrdersCardsView";
 import { useOrderSheet } from "@/components/orders/useOrderSheet";
 import { MONTHS_2026 } from "@/lib/orderSheetHelpers";
-import { monthLabel } from "@/lib/shop";
+import { fmtNum, monthLabel } from "@/lib/shop";
 import { supabase } from "@/lib/supabase";
 
 export default function OrderSheet({ origin }: { origin: "impression" | "serigraphie" }) {

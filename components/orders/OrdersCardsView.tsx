@@ -20,8 +20,8 @@ export default function OrdersCardsView({ sheet, visibleGroups }: { sheet: Order
               const isUrgent = g.order?.priority === "urgent";
               const groupEtat = g.etatSummary.etat;
               const orderClosed = g.order?.etat === "finie" || g.order?.etat === "annule";
-              const activeLines = g.lines.filter((l) => l.etat !== "annule");
-              const allLinesFinie = activeLines.length > 0 && activeLines.every((l) => l.etat === "finie");
+              const activeLines = g.lines.filter((l: any) => l.etat !== "annule");
+              const allLinesFinie = activeLines.length > 0 && activeLines.every((l: any) => l.etat === "finie");
               return (
                 <div key={g.orderId} className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
                   <div className="space-y-1.5 border-b border-slate-100 bg-slate-50/80 px-3 py-2">
@@ -90,7 +90,7 @@ export default function OrdersCardsView({ sheet, visibleGroups }: { sheet: Order
                   </div>
 
                   <div className="divide-y divide-slate-100">
-                    {g.lines.map((r) => {
+                    {g.lines.map((r: any) => {
                       const photos = (r.assets ?? []).filter((a: any) => ["photo", "mockup", "bat", "video"].includes(a.kind));
                       return (
                         <div key={r.id} className={"px-3 py-2 " + (ETAT_ROW_BG[r.etat as Etat] ?? "")}>

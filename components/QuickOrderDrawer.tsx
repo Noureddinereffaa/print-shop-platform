@@ -247,12 +247,14 @@ export default function QuickOrderDrawer({
       if (!targetOrderId) {
         let cid = customerId;
         if (!cid) {
-          const { data: ex } = await supabase
+          const safeCustPattern = effectiveCustomer.replace(/[\\%_]/g, "\\$&");
+          const { data: ex, error: exErr } = await supabase
             .from("customers")
             .select("id")
-            .ilike("name", effectiveCustomer)
+            .ilike("name", safeCustPattern)
             .limit(1)
             .maybeSingle();
+          if (exErr) throw exErr;
           if (ex) cid = ex.id;
           else {
             const { data: created, error: ce } = await supabase
@@ -286,6 +288,36 @@ export default function QuickOrderDrawer({
       }
 
       for (const l of valid) {
+        const cleanArticle = l.article_text.trim();
+        let resolvedProductId = l.product_id;
+        if (!resolvedProductId) {
+          const safeProdPattern = cleanArticle.replace(/[\\%_]/g, "\\$&");
+          const { data: exProd, error: prodLookErr } = await supabase
+            .from("products")
+            .select("id")
+            .ilike("name", safeProdPattern)
+            .limit(1)
+            .maybeSingle();
+          if (prodLookErr) throw prodLookErr;
+          if (exProd) {
+            resolvedProductId = exProd.id;
+          } else {
+            const { data: createdProd, error: pe } = await supabase
+              .from("products")
+              .insert({
+                name: cleanArticle,
+                default_technique: l.technique || defaultTech,
+                unit: "pcs",
+                category: l.technique || (origin === "serigraphie" ? "Sérigraphie" : "Impression"),
+                status: "approved",
+              })
+              .select("id")
+              .single();
+            if (pe) throw pe;
+            resolvedProductId = createdProd.id;
+          }
+        }
+
         const { qty, detail } = parseQtyInput(l.quantite_raw);
         const isSer = origin === "serigraphie" || l.technique === "Sérigraphie";
         const sacObj = isSer
@@ -297,13 +329,13 @@ export default function QuickOrderDrawer({
               nb_couleurs: l.sac_nb_colors,
             }
           : null;
-        const matchedBag = isSer ? matchStockBag(stockItems, l.article_text, sacObj) : null;
+        const matchedBag = isSer ? matchStockBag(stockItems, cleanArticle, sacObj) : null;
         const bomRes = bomCache
           ? computeBomRequirements({
               cache: bomCache,
               stockItems,
-              productId: l.product_id,
-              articleText: l.article_text,
+              productId: resolvedProductId,
+              articleText: cleanArticle,
               quantite: qty,
               technique: l.technique,
               sacSpecs: sacObj,
@@ -322,9 +354,9 @@ export default function QuickOrderDrawer({
           .from("order_lines")
           .insert({
             order_id: targetOrderId,
-            product_id: l.product_id,
+            product_id: resolvedProductId,
             bom_version_id: bomRes.bomVersionId,
-            article_text: l.article_text.trim(),
+            article_text: cleanArticle,
             quantite: qty,
             qty_detail: detail,
             technique: l.technique,
@@ -373,9 +405,9 @@ export default function QuickOrderDrawer({
             .insert({
               order_id: targetOrderId,
               parent_line_id: primaryLine.id,
-              product_id: l.product_id,
+              product_id: resolvedProductId,
               bom_version_id: bomRes.bomVersionId,
-              article_text: l.article_text.trim(),
+              article_text: cleanArticle,
               quantite: qty,
               qty_detail: detail,
               technique: "Sérigraphie",
@@ -400,7 +432,7 @@ export default function QuickOrderDrawer({
           await reserveBomForLine({
             lineId: targetLine.id,
             customerName: effectiveCustomer,
-            articleText: l.article_text.trim(),
+            articleText: cleanArticle,
             requirements: bomRes.requirements,
             userId: me?.id ?? null,
           });
