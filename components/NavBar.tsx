@@ -3,7 +3,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase, SUPABASE_ENV_MISSING } from "@/lib/supabase";
-import { getMe, listUsers, logoutSession, setActingUser } from "@/lib/me";
+import { getMe, logoutSession } from "@/lib/me";
 import { GROUP_BADGE, AccountGroup } from "@/lib/permissions";
 
 const PAGES = [
@@ -11,15 +11,6 @@ const PAGES = [
   { href: "/serigraphie", label: "Sérigraphie", sub: "الأكياس والطابور", perm: "view_serigraphie" as const },
   { href: "/dashboard", label: "الملخص والمخزون", sub: "القيادة و Stock", perm: "any_dashboard" as const },
 ];
-
-const ROLE_AR: Record<string, string> = {
-  manager: "مدير",
-  commercial: "تجاري",
-  infographe: "مصمم",
-  serigraphe: "سيريغرافي",
-  photographer: "تصوير",
-  storekeeper: "مخزن",
-};
 
 const VAPID_PUBLIC = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? "";
 
@@ -36,7 +27,6 @@ export default function NavBar() {
   const path = usePathname();
   const router = useRouter();
   const [me, setMe] = useState<any | null>(null);
-  const [users, setUsers] = useState<any[]>([]);
   const [notifs, setNotifs] = useState<any[]>([]);
   const [showNotifs, setShowNotifs] = useState(false);
   const [pushStatus, setPushStatus] = useState<"checking" | "insecure" | "unsupported" | "ready" | "subscribed" | "denied">("checking");
@@ -44,9 +34,8 @@ export default function NavBar() {
   const notifRef = useRef<HTMLDivElement>(null);
 
   const loadUserAndNotifs = useCallback(async () => {
-    const [u, all] = await Promise.all([getMe(), listUsers()]);
+    const u = await getMe();
     setMe(u);
-    setUsers(all);
     if (u) {
       const { data } = await supabase
         .from("notifications")
@@ -168,13 +157,6 @@ export default function NavBar() {
   });
 
   if (path === "/login") return null;
-
-  const switchUser = (id: string) => {
-    setActingUser(id);
-    window.dispatchEvent(new CustomEvent("me-changed", { detail: id }));
-    loadUserAndNotifs();
-    router.refresh();
-  };
 
   const markAllRead = async () => {
     if (!me?.id || unreadCount === 0) return;
@@ -304,32 +286,15 @@ export default function NavBar() {
             )}
           </div>
 
-          {/* الحساب الحالي + الاختيار التنفيذي للحساب المشترك + زر الخروج */}
+          {/* الحساب الحالي + زر الخروج */}
           <div className="flex items-center gap-1.5">
             {acc && (
               <span
-                className={`hidden rounded-xl px-2.5 py-1 text-[11px] font-extrabold md:inline-flex ${GROUP_BADGE[acc.group_type as AccountGroup]}`}
+                className={`rounded-xl px-2.5 py-1 text-[11px] font-extrabold ${GROUP_BADGE[acc.group_type as AccountGroup]}`}
                 title="حساب الدخول الحالي"
               >
                 {acc.label}
               </span>
-            )}
-            {(!acc || acc.group_type === "other" || acc.group_type === "admin") && (
-              <div className="flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-2 py-1">
-                <span className="hidden text-[11px] text-slate-400 lg:inline">الاسم:</span>
-                <select
-                  value={me?.id ?? ""}
-                  onChange={(e) => switchUser(e.target.value)}
-                  className="max-w-[130px] bg-transparent text-xs font-bold text-slate-800 outline-none"
-                  aria-label="تحديد الاسم التنفيذي"
-                >
-                  {users.map((u) => (
-                    <option key={u.id} value={u.id}>
-                      {u.name} ({ROLE_AR[u.role] ?? u.role})
-                    </option>
-                  ))}
-                </select>
-              </div>
             )}
             <button
               type="button"
