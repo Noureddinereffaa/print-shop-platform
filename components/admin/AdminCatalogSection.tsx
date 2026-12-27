@@ -14,7 +14,7 @@ export default function AdminCatalogSection({ ap }: { ap: AdminPanelController }
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <div className="text-sm font-extrabold text-slate-800">كتالوج المنتجات ووصفات الاستهلاك BOM ({filteredProds.length})</div>
-              {!isManager && <div className="text-[11px] text-slate-400">أسعار التكلفة مخفية — بدّل العامل للمدير لتعديل الأسعار</div>}
+              {!isManager && <div className="text-[11px] text-slate-400">أسعار التكلفة مخفية — سجّل الدخول بحساب المدير لتعديل الأسعار</div>}
             </div>
             <div className="flex gap-2">
               <input
