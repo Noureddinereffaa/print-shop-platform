@@ -1,5 +1,5 @@
 "use client";
-import { Etat, ETAT_ROW_BG, ETAT_STYLE, fmtNum } from "@/lib/shop";
+import { Etat, ETAT_ROW_BG, ETAT_STYLE, fmtDateTime, fmtNum, PRINT_STATUS_DOT, PRINT_STATUS_LABEL, PRINT_STATUS_STYLE, PrintStatus } from "@/lib/shop";
 import { OrderSheetController } from "@/components/orders/useOrderSheet";
 
 export default function OrdersCardsView({ sheet, visibleGroups }: { sheet: OrderSheetController; visibleGroups: any[] }) {
@@ -10,7 +10,7 @@ export default function OrdersCardsView({ sheet, visibleGroups }: { sheet: Order
     canCreate, canChangeEtat, canComplete, canUpload, canModifyOrder,
     updateOrderInfographe, toggleOrderMontage, completeWholeOrder,
     updateLineEtat, patchLine, moveQueue,
-    setAppendTarget, setDrawerOpen, setPhotoModal, triggerPhotoUpload, setDetailsTarget,
+    setAppendTarget, setDrawerOpen, setPhotoModal, triggerPhotoUpload, setDetailsTarget, setPrintTarget,
   } = sheet;
 
   return (
@@ -26,6 +26,9 @@ export default function OrdersCardsView({ sheet, visibleGroups }: { sheet: Order
               const allLinesFinie = activeLines.length > 0 && activeLines.every((l: any) => l.etat === "finie");
               const editableOrder = canModifyOrder(g.order);
               const ownerLabel = g.order?.created_by_account_id ? accountLabels.get(g.order.created_by_account_id) : null;
+              const pStatus = (g.order?.print_status ?? "non_imprime") as PrintStatus;
+              const pCount = Number(g.order?.print_count ?? 0);
+              const pLast = g.order?.last_printed_at ?? null;
               return (
                 <div key={g.orderId} className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
                   <div className="space-y-1.5 border-b border-slate-100 bg-slate-50/80 px-3 py-2">
@@ -39,6 +42,15 @@ export default function OrdersCardsView({ sheet, visibleGroups }: { sheet: Order
                           <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[9px] font-bold text-slate-500">🔒 {ownerLabel}</span>
                         )}
                         <span className="rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-bold text-slate-700">{g.etatSummary.doneCount}/{g.etatSummary.totalCount} منتهي</span>
+                        <button
+                          type="button"
+                          onClick={() => setPrintTarget({ order: g.order, lines: g.lines, infographeId: g.infographeId, photographerId: g.photographerId })}
+                          className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-extrabold ${PRINT_STATUS_STYLE[pStatus]}`}
+                          title={pLast ? `آخر طباعة: ${fmtDateTime(pLast)}` : "طباعة الطلب"}
+                        >
+                          <span className={`h-1.5 w-1.5 rounded-full ${PRINT_STATUS_DOT[pStatus]}`} />
+                          🖨 {PRINT_STATUS_LABEL[pStatus]}{pCount > 0 ? ` (${pCount})` : ""}
+                        </button>
                         {isUrgent && <span className="rounded bg-red-600 px-1.5 py-0.5 text-[9px] font-bold text-white">Urgent</span>}
                         {g.carried && <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[9px] font-bold text-amber-800">مُرحَّل</span>}
                       </div>

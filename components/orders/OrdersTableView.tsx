@@ -1,7 +1,7 @@
 "use client";
 import { supabase } from "@/lib/supabase";
 import { computeBomRequirements } from "@/lib/bomEngine";
-import { Etat, ETAT_ROW_BG, ETAT_STYLE, fmtNum, matchStockBag, parseQtyInput } from "@/lib/shop";
+import { Etat, ETAT_ROW_BG, ETAT_STYLE, fmtDateTime, fmtNum, matchStockBag, parseQtyInput, PRINT_STATUS_DOT, PRINT_STATUS_LABEL, PRINT_STATUS_STYLE, PrintStatus } from "@/lib/shop";
 import { OrderSheetController } from "@/components/orders/useOrderSheet";
 
 export default function OrdersTableView({ sheet, visibleGroups }: { sheet: OrderSheetController; visibleGroups: any[] }) {
@@ -16,7 +16,7 @@ export default function OrdersTableView({ sheet, visibleGroups }: { sheet: Order
     editArtId, setEditArtId, editArtVal, setEditArtVal,
     editQtyId, setEditQtyId, editQtyVal, setEditQtyVal,
     editRemOrderId, setEditRemOrderId, editRemVal, setEditRemVal,
-    setPhotoModal, setDetailsTarget, setAppendTarget, setDrawerOpen,
+    setPhotoModal, setDetailsTarget, setAppendTarget, setDrawerOpen, setPrintTarget,
   } = sheet;
 
   return (
@@ -56,6 +56,9 @@ export default function OrdersTableView({ sheet, visibleGroups }: { sheet: Order
                   const allLinesFinie = activeLines.length > 0 && activeLines.every((l: any) => l.etat === "finie");
                   const editableOrder = canModifyOrder(g.order);
                   const ownerLabel = g.order?.created_by_account_id ? accountLabels.get(g.order.created_by_account_id) : null;
+                  const pStatus = (g.order?.print_status ?? "non_imprime") as PrintStatus;
+                  const pCount = Number(g.order?.print_count ?? 0);
+                  const pLast = g.order?.last_printed_at ?? null;
 
                   return g.lines.map((r: any, lineIdx: number) => {
                     const isFirst = lineIdx === 0;
@@ -147,6 +150,19 @@ export default function OrdersTableView({ sheet, visibleGroups }: { sheet: Order
                               <span className="rounded bg-slate-200/80 px-1.5 py-0.5 text-[9px] font-bold text-slate-700">
                                 {g.etatSummary.doneCount}/{g.etatSummary.totalCount} منتهي
                               </span>
+                              <button
+                                type="button"
+                                onClick={() => setPrintTarget({ order: g.order, lines: g.lines, infographeId: g.infographeId, photographerId: g.photographerId })}
+                                className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[9px] font-extrabold transition hover:opacity-85 ${PRINT_STATUS_STYLE[pStatus]}`}
+                                title={
+                                  pLast
+                                    ? `${PRINT_STATUS_LABEL[pStatus]} (${pCount}×) — آخر طباعة: ${fmtDateTime(pLast)}`
+                                    : "اضغط للطباعة أو عرض سجل الطباعة"
+                                }
+                              >
+                                <span className={`h-1.5 w-1.5 rounded-full ${PRINT_STATUS_DOT[pStatus]}`} />
+                                <span>🖨 {PRINT_STATUS_LABEL[pStatus]}{pCount > 0 ? ` (${pCount})` : ""}</span>
+                              </button>
                               {canCreate && editableOrder && (
                                 <button
                                   onClick={() => {

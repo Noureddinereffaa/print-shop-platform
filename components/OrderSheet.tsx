@@ -2,6 +2,7 @@
 import QuickOrderDrawer from "@/components/QuickOrderDrawer";
 import LineDetailsDrawer from "@/components/LineDetailsDrawer";
 import PhotoModal from "@/components/orders/PhotoModal";
+import PrintOrderModal from "@/components/orders/PrintOrderModal";
 import TableView from "@/components/orders/OrdersTableView";
 import CardsView from "@/components/orders/OrdersCardsView";
 import { useOrderSheet } from "@/components/orders/useOrderSheet";
@@ -15,13 +16,14 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
   const visibleSeps = s.separators.filter((sp: any) => !sp.month || s.month === "all" || s.month === "active" || sp.month === s.month);
   const {
     me, channels, users, techOptions, toast, fileRef, handlePhotoFile,
-    search, setSearch, fChannel, setFChannel, fTech, setFTech, fWorker, setFWorker, fEtat, setFEtat,
+    search, setSearch, fChannel, setFChannel, fTech, setFTech, fWorker, setFWorker, fEtat, setFEtat, fPrint, setFPrint,
     onlyMine, setOnlyMine, onlyUrgent, setOnlyUrgent,
     canViewPage, canExport, canCreate,
     showSepInput, setShowSepInput, newSepText, setNewSepText, addSeparator,
     month, setMonth, setLimitShow, limitShow,
     stats, carriedCount, myOpenOrderCount, loading, filtered, groupedOrders,
     drawerOpen, setDrawerOpen, appendTarget, setAppendTarget, detailsTarget, setDetailsTarget,
+    printTarget, setPrintTarget, applyPrintPatch, userMap,
     photoModal, setPhotoModal, loadRows, loadMeta, notifyToast,
     stockItems, bomCache, exportCsv,
   } = s;
@@ -161,6 +163,12 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
             <option value="">كل الفريق</option>
             {users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
           </select>
+          <select value={fPrint} onChange={(e) => setFPrint(e.target.value)} className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-bold">
+            <option value="">🖨 كل حالات الطباعة</option>
+            <option value="non_imprime">⚪ Non imprimé</option>
+            <option value="imprime">🟢 Imprimé</option>
+            <option value="reimprime">🟠 Réimprimé</option>
+          </select>
           <button
             type="button"
             onClick={() => setOnlyMine((v) => !v)}
@@ -207,9 +215,9 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
               </span>
             )}
           </div>
-          {(fChannel || fTech || fWorker || fEtat || onlyMine || onlyUrgent || search) && (
+          {(fChannel || fTech || fWorker || fEtat || fPrint || onlyMine || onlyUrgent || search) && (
             <button
-              onClick={() => { setSearch(""); setFChannel(""); setFTech(""); setFWorker(""); setFEtat(""); setOnlyMine(false); setOnlyUrgent(false); }}
+              onClick={() => { setSearch(""); setFChannel(""); setFTech(""); setFWorker(""); setFEtat(""); setFPrint(""); setOnlyMine(false); setOnlyUrgent(false); }}
               className="font-bold text-rose-600 hover:underline"
             >
               مسح الفلاتر ✕
@@ -265,6 +273,15 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
       )}
 
       {photoModal && <PhotoModal sheet={s} />}
+
+      <PrintOrderModal
+        target={printTarget}
+        me={me}
+        userMap={userMap}
+        onClose={() => setPrintTarget(null)}
+        onPrinted={applyPrintPatch}
+        onToast={notifyToast}
+      />
 
             <QuickOrderDrawer
         open={drawerOpen}

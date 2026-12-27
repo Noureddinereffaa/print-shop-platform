@@ -12,7 +12,7 @@ import {
 import {
   Etat,
   ETAT_LABEL,
-  ETAT_STYLE,
+  PrintStatus,
   TECHNIQUES,
   ENVOYER_POUR_DEFAULT,
   StockRow,
@@ -46,6 +46,7 @@ export function useOrderSheet(origin: "impression" | "serigraphie") {
   const [fWorker, setFWorker] = useState("");
   const [fTech, setFTech] = useState("");
   const [fEtat, setFEtat] = useState("");
+  const [fPrint, setFPrint] = useState("");
   const [onlyMine, setOnlyMine] = useState(false);
   const [onlyUrgent, setOnlyUrgent] = useState(false);
   const [limitShow, setLimitShow] = useState(50);
@@ -54,6 +55,7 @@ export function useOrderSheet(origin: "impression" | "serigraphie") {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [appendTarget, setAppendTarget] = useState<AppendOrderTarget | null>(null);
   const [detailsTarget, setDetailsTarget] = useState<{ order: any; line: any; allOrderLines: any[] } | null>(null);
+  const [printTarget, setPrintTarget] = useState<{ order: any; lines: any[]; infographeId: string; photographerId: string } | null>(null);
   const [bomCache, setBomCache] = useState<BomCatalogCache | null>(null);
   const [photoModal, setPhotoModal] = useState<any | null>(null);
   const [editRemOrderId, setEditRemOrderId] = useState<string | null>(null);
@@ -98,7 +100,7 @@ export function useOrderSheet(origin: "impression" | "serigraphie") {
   const loadRows = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
     const selectStr =
-      "id, order_id, product_id, bom_version_id, article_text, details, quantite, qty_detail, technique, attributes, etat, design_state, infographe_id, serigraphe_id, photographer_id, remarque, montage_state, parent_line_id, origin, sort_order, created_at, orders!inner(id, order_no, date, due_date, priority, etat, notes, archived, channel_id, customer_id, commercial_id, created_by_account_id, photographer_id, created_at, customers(name), channels(id, name, color)), assets(id, kind, file_url), external_jobs(id, destination, sent_date, return_date)";
+      "id, order_id, product_id, bom_version_id, article_text, details, quantite, qty_detail, technique, attributes, etat, design_state, infographe_id, serigraphe_id, photographer_id, remarque, montage_state, parent_line_id, origin, sort_order, created_at, orders!inner(id, order_no, date, due_date, priority, etat, notes, archived, channel_id, customer_id, commercial_id, created_by_account_id, photographer_id, print_status, print_count, last_printed_at, created_at, customers(name), channels(id, name, color)), assets(id, kind, file_url), external_jobs(id, destination, sent_date, return_date)";
 
     let combined: any[] = [];
     let carried = 0;
@@ -277,6 +279,7 @@ export function useOrderSheet(origin: "impression" | "serigraphie") {
       if (fChannel && r.orders?.channel_id !== fChannel) return false;
       if (fTech && r.technique !== fTech) return false;
       if (fEtat && r.etat !== fEtat) return false;
+      if (fPrint && (r.orders?.print_status ?? "non_imprime") !== fPrint) return false;
       if (fWorker && ![r.infographe_id, r.serigraphe_id, r.photographer_id].includes(fWorker)) return false;
       if (onlyMine && me?.id) {
         if (![r.infographe_id, r.serigraphe_id, r.photographer_id, r.orders?.commercial_id].includes(me.id)) return false;
@@ -291,7 +294,7 @@ export function useOrderSheet(origin: "impression" | "serigraphie") {
       }
       return true;
     });
-  }, [rows, allowedChannelIds, fChannel, fTech, fEtat, fWorker, onlyMine, onlyUrgent, search, me?.id]);
+  }, [rows, allowedChannelIds, fChannel, fTech, fEtat, fPrint, fWorker, onlyMine, onlyUrgent, search, me?.id]);
 
   const groupedOrders = useMemo(() => {
     const groups: {
@@ -380,6 +383,14 @@ export function useOrderSheet(origin: "impression" | "serigraphie") {
       }
     }
     return { ok: true } as { ok: boolean; warning?: string };
+  };
+
+  const applyPrintPatch = (orderId: string, patch: { print_status: PrintStatus; print_count: number; last_printed_at: string }) => {
+    setRows((prev) =>
+      prev.map((x) =>
+        x.order_id === orderId ? { ...x, orders: { ...x.orders, ...patch } } : x
+      )
+    );
   };
 
   const pushToUsers = (userIds: string[], title: string, body: string, tag?: string) => {
@@ -711,7 +722,7 @@ export function useOrderSheet(origin: "impression" | "serigraphie") {
     month, setMonth, rows, filtered, groupedOrders, stats, carriedCount, loading,
     limitShow, setLimitShow,
     // فلاتر
-    search, setSearch, fChannel, setFChannel, fWorker, setFWorker, fTech, setFTech, fEtat, setFEtat,
+    search, setSearch, fChannel, setFChannel, fWorker, setFWorker, fTech, setFTech, fEtat, setFEtat, fPrint, setFPrint,
     onlyMine, setOnlyMine, onlyUrgent, setOnlyUrgent,
     myOpenOrderCount,
     // صلاحيات
@@ -719,6 +730,7 @@ export function useOrderSheet(origin: "impression" | "serigraphie") {
     canDeleteOrArchive, canUpload, canExport, canOverrideStock, canModifyOrder,
     // نوافذ ومودالات
     drawerOpen, setDrawerOpen, appendTarget, setAppendTarget, detailsTarget, setDetailsTarget,
+    printTarget, setPrintTarget, applyPrintPatch,
     photoModal, setPhotoModal,
     // محررات سريعة
     editRemOrderId, setEditRemOrderId, editRemVal, setEditRemVal,

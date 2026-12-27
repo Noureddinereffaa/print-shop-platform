@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { BomCatalogCache, computeBomRequirements, syncAllStockForLineEtat } from "@/lib/bomEngine";
-import { Etat, ETAT_LABEL, fmtNum, StockRow } from "@/lib/shop";
+import { Etat, ETAT_LABEL, fmtDateTime, fmtNum, PRINT_STATUS_LABEL, PRINT_STATUS_STYLE, PrintStatus, StockRow } from "@/lib/shop";
 
 export default function LineDetailsDrawer({
   target,
@@ -257,6 +257,16 @@ export default function LineDetailsDrawer({
             <p className="font-mono text-[11px] text-slate-400">
               {order.order_no} • {line.article_text} × {line.qty_detail ?? fmtNum(line.quantite)}
             </p>
+            <div className="mt-1 flex flex-wrap items-center gap-1.5">
+              <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${PRINT_STATUS_STYLE[(order.print_status ?? "non_imprime") as PrintStatus]}`}>
+                🖨 {PRINT_STATUS_LABEL[(order.print_status ?? "non_imprime") as PrintStatus]} ({order.print_count ?? 0}×)
+              </span>
+              {order.last_printed_at && (
+                <span className="font-mono text-[10px] text-slate-500">
+                  آخر طباعة: {fmtDateTime(order.last_printed_at)}
+                </span>
+              )}
+            </div>
           </div>
           <button onClick={onClose} className="rounded-lg px-2.5 py-1 text-sm font-bold text-slate-400 hover:bg-slate-100">
             ✕

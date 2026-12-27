@@ -2,6 +2,46 @@
 import { supabase } from "@/lib/supabase";
 
 export type Etat = "en_attente" | "en_cours" | "finie" | "annule";
+export type PrintStatus = "non_imprime" | "imprime" | "reimprime";
+
+export const PRINT_STATUS_LABEL: Record<PrintStatus, string> = {
+  non_imprime: "Non imprimé",
+  imprime: "Imprimé",
+  reimprime: "Réimprimé",
+};
+
+export const PRINT_STATUS_STYLE: Record<PrintStatus, string> = {
+  non_imprime: "bg-slate-100 text-slate-600 border-slate-300",
+  imprime: "bg-emerald-100 text-emerald-800 border-emerald-300",
+  reimprime: "bg-amber-100 text-amber-800 border-amber-300",
+};
+
+export const PRINT_STATUS_DOT: Record<PrintStatus, string> = {
+  non_imprime: "bg-slate-400",
+  imprime: "bg-emerald-500",
+  reimprime: "bg-amber-500",
+};
+
+export const REPRINT_REASONS = [
+  "Erreur d'impression",
+  "Modification client",
+  "Fichier / BAT modifié",
+  "Défaut papier / encre",
+  "Perte de la fiche",
+];
+
+export function fmtDateTime(iso: string | null | undefined): string {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "—";
+  return d.toLocaleString("fr-FR", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
 
 export const ETAT_LABEL: Record<Etat, string> = {
   en_attente: "En attente",
