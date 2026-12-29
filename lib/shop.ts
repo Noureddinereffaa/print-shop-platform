@@ -1,34 +1,7 @@
 // lib/shop.ts — الثوابت، منطق تحليل مواصفات الأكياس، والربط الآلي مع المخزون
 import { supabase } from "@/lib/supabase";
 
-export type Etat = "en_attente" | "en_cours" | "finie" | "annule";
-export type PrintStatus = "non_imprime" | "imprime" | "reimprime";
-
-export const PRINT_STATUS_LABEL: Record<PrintStatus, string> = {
-  non_imprime: "Non imprimé",
-  imprime: "Imprimé",
-  reimprime: "Réimprimé",
-};
-
-export const PRINT_STATUS_STYLE: Record<PrintStatus, string> = {
-  non_imprime: "bg-slate-100 text-slate-600 border-slate-300",
-  imprime: "bg-emerald-100 text-emerald-800 border-emerald-300",
-  reimprime: "bg-amber-100 text-amber-800 border-amber-300",
-};
-
-export const PRINT_STATUS_DOT: Record<PrintStatus, string> = {
-  non_imprime: "bg-slate-400",
-  imprime: "bg-emerald-500",
-  reimprime: "bg-amber-500",
-};
-
-export const REPRINT_REASONS = [
-  "Erreur d'impression",
-  "Modification client",
-  "Fichier / BAT modifié",
-  "Défaut papier / encre",
-  "Perte de la fiche",
-];
+export type Etat = "en_attente" | "imprime" | "en_cours" | "finie" | "annule";
 
 export function fmtDateTime(iso: string | null | undefined): string {
   if (!iso) return "—";
@@ -45,6 +18,7 @@ export function fmtDateTime(iso: string | null | undefined): string {
 
 export const ETAT_LABEL: Record<Etat, string> = {
   en_attente: "En attente",
+  imprime: "تم الطباعة",
   en_cours: "En cours",
   finie: "Finie",
   annule: "Annulé",
@@ -52,6 +26,7 @@ export const ETAT_LABEL: Record<Etat, string> = {
 
 export const ETAT_STYLE: Record<Etat, string> = {
   en_attente: "bg-slate-100 text-slate-700 border-slate-300",
+  imprime: "bg-indigo-100 text-indigo-800 border-indigo-300",
   en_cours: "bg-amber-100 text-amber-800 border-amber-300",
   finie: "bg-emerald-100 text-emerald-800 border-emerald-300",
   annule: "bg-rose-100 text-rose-500 border-rose-200 line-through",
@@ -59,10 +34,60 @@ export const ETAT_STYLE: Record<Etat, string> = {
 
 export const ETAT_ROW_BG: Record<Etat, string> = {
   en_attente: "bg-white",
+  imprime: "bg-indigo-50/35",
   en_cours: "bg-amber-50/40",
   finie: "bg-cyan-50/50",
   annule: "bg-rose-50/30 opacity-60",
 };
+
+const DESTINATION_COLORS: Record<string, string> = {
+  "Impression": "bg-sky-100 text-sky-800 border-sky-300",
+  "Sérigraphie": "bg-pink-100 text-pink-800 border-pink-300",
+  "Résine/Roll Up/Desk": "bg-cyan-100 text-cyan-800 border-cyan-300",
+  "UV": "bg-indigo-100 text-indigo-800 border-indigo-300",
+  "Offset": "bg-teal-100 text-teal-800 border-teal-300",
+  "UV DTF": "bg-purple-100 text-purple-800 border-purple-300",
+  "DTF": "bg-violet-100 text-violet-800 border-violet-300",
+  "Etiquette Xerox": "bg-amber-100 text-amber-800 border-amber-300",
+  "Etiquette Grand Format": "bg-orange-100 text-orange-800 border-orange-300",
+  "Etiquette Flexo": "bg-yellow-100 text-yellow-800 border-yellow-300",
+  "Flag / Drapeau": "bg-emerald-100 text-emerald-800 border-emerald-300",
+  "Imprimerie Istanbul": "bg-rose-100 text-rose-800 border-rose-300",
+  "Découpe": "bg-lime-100 text-lime-800 border-lime-300",
+  "Pelliculage": "bg-fuchsia-100 text-fuchsia-800 border-fuchsia-300",
+  "Broderie": "bg-red-100 text-red-800 border-red-300",
+  "Autre": "bg-slate-100 text-slate-700 border-slate-300",
+};
+
+const DESTINATION_FALLBACK_PALETTE = [
+  "bg-sky-100 text-sky-800 border-sky-300",
+  "bg-emerald-100 text-emerald-800 border-emerald-300",
+  "bg-purple-100 text-purple-800 border-purple-300",
+  "bg-amber-100 text-amber-800 border-amber-300",
+  "bg-teal-100 text-teal-800 border-teal-300",
+  "bg-rose-100 text-rose-800 border-rose-300",
+];
+
+export function getDestinationStyle(dest: string | null | undefined): string {
+  const key = String(dest ?? "").trim();
+  if (!key) return "bg-slate-100 text-slate-600 border-slate-200";
+  if (DESTINATION_COLORS[key]) return DESTINATION_COLORS[key];
+  let hash = 0;
+  for (let i = 0; i < key.length; i++) hash = (hash * 31 + key.charCodeAt(i)) >>> 0;
+  return DESTINATION_FALLBACK_PALETTE[hash % DESTINATION_FALLBACK_PALETTE.length];
+}
+
+export function mergeUnifiedDestinations(techs: string[], envs: string[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of [...techs, ...envs]) {
+    const clean = String(item ?? "").trim();
+    if (!clean || seen.has(clean)) continue;
+    seen.add(clean);
+    out.push(clean);
+  }
+  return out;
+}
 
 export const TECHNIQUES = [
   "Impression",

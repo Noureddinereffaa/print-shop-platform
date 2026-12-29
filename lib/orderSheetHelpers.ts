@@ -30,16 +30,12 @@ export function summarizeOrderEtat(lines: any[]): { etat: Etat; doneCount: numbe
   const etats = lines.map((l) => l.etat as Etat);
   if (etats.every((e) => e === etats[0])) return { etat: etats[0], doneCount, totalCount };
   if (etats.includes("en_cours")) return { etat: "en_cours", doneCount, totalCount };
+  if (etats.includes("imprime")) return { etat: "imprime", doneCount, totalCount };
   if (etats.includes("en_attente")) return { etat: "en_attente", doneCount, totalCount };
   if (etats.includes("finie")) return { etat: "finie", doneCount, totalCount };
   return { etat: "annule", doneCount, totalCount };
 }
 
-export function summarizeRemarque(order: any, lines: any[]): string {
-  const parts = new Set<string>();
-  if (order?.notes) parts.add(String(order.notes).trim());
-  for (const l of lines) {
-    if (l.remarque) parts.add(String(l.remarque).trim());
-  }
-  return Array.from(parts).filter(Boolean).join(" • ");
+export function summarizeRemarque(order: any, _lines?: any[]): string {
+  return String(order?.notes ?? "").trim();
 }

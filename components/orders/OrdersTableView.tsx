@@ -1,22 +1,23 @@
 "use client";
 import { supabase } from "@/lib/supabase";
 import { computeBomRequirements } from "@/lib/bomEngine";
-import { Etat, ETAT_ROW_BG, ETAT_STYLE, fmtDateTime, fmtNum, matchStockBag, parseQtyInput, PRINT_STATUS_DOT, PRINT_STATUS_LABEL, PRINT_STATUS_STYLE, PrintStatus } from "@/lib/shop";
+import { Etat, ETAT_ROW_BG, ETAT_STYLE, fmtNum, getDestinationStyle, matchStockBag, parseQtyInput } from "@/lib/shop";
 import { OrderSheetController } from "@/components/orders/useOrderSheet";
 
 export default function OrdersTableView({ sheet, visibleGroups }: { sheet: OrderSheetController; visibleGroups: any[] }) {
   const {
     origin,
-    accountLabels, stockItems, bomCache, techOptions, envOptions,
+    accountLabels, stockItems, bomCache, envOptions, unifiedDestinations,
     infographes, serigraphes, photographers,
     canCreate, canChangeEtat, canComplete, canDeleteOrArchive, canUpload, canModifyOrder,
     updateLineEtat, completeWholeOrder, reopenOrder, updateOrderInfographe, toggleOrderDesignApproved,
-    updateOrderPhotographer, updateOrderRemarque, toggleOrderMontage, patchLine, toggleUrgent,
+    updateOrderPhotographer, updateOrderRemarque, updateLineRemarque, toggleOrderMontage, patchLine, toggleUrgent,
     archiveOrder, moveQueue, pushToUsers, triggerPhotoUpload, notifyToast,
     editArtId, setEditArtId, editArtVal, setEditArtVal,
     editQtyId, setEditQtyId, editQtyVal, setEditQtyVal,
     editRemOrderId, setEditRemOrderId, editRemVal, setEditRemVal,
-    setPhotoModal, setDetailsTarget, setAppendTarget, setDrawerOpen, setPrintTarget,
+    editRemLineId, setEditRemLineId, editRemLineVal, setEditRemLineVal,
+    setPhotoModal, setDetailsTarget, setAppendTarget, setEditOrderTarget, setDrawerOpen,
   } = sheet;
 
   return (
@@ -30,17 +31,13 @@ export default function OrdersTableView({ sheet, visibleGroups }: { sheet: Order
                   <th className="w-[78px] px-1.5 py-2">Date</th>
                   <th className="w-[92px] px-1.5 py-2">Page</th>
                   <th className="w-[132px] px-1.5 py-2">Client</th>
+                  <th className="w-[106px] px-1 py-2">Déstiner à</th>
                   <th className="w-[86px] px-1 py-2">Infographe</th>
-                  {origin === "impression" && <th className="w-[92px] px-1.5 py-2">Déstiner à</th>}
                   <th className="px-2 py-2">Article</th>
                   <th className="w-[58px] px-1 py-2 text-center">Qté</th>
-                  {origin === "impression" ? (
-                    <th className="w-[84px] px-1 py-2">Envoyer</th>
-                  ) : (
-                    <th className="w-[82px] px-1 py-2">Sérigraphe</th>
-                  )}
-                  <th className="w-[92px] px-1 py-2">Etat</th>
-                  <th className="w-[138px] px-1.5 py-2">Remarque</th>
+                  {origin === "serigraphie" && <th className="w-[82px] px-1 py-2">Sérigraphe</th>}
+                  <th className="w-[96px] px-1 py-2">Etat</th>
+                  <th className="w-[140px] px-1.5 py-2">Remarque</th>
                   <th className="w-[112px] px-1.5 py-2">Photo</th>
                 </tr>
               </thead>
@@ -56,14 +53,11 @@ export default function OrdersTableView({ sheet, visibleGroups }: { sheet: Order
                   const allLinesFinie = activeLines.length > 0 && activeLines.every((l: any) => l.etat === "finie");
                   const editableOrder = canModifyOrder(g.order);
                   const ownerLabel = g.order?.created_by_account_id ? accountLabels.get(g.order.created_by_account_id) : null;
-                  const pStatus = (g.order?.print_status ?? "non_imprime") as PrintStatus;
-                  const pCount = Number(g.order?.print_count ?? 0);
-                  const pLast = g.order?.last_printed_at ?? null;
 
                   return g.lines.map((r: any, lineIdx: number) => {
                     const isFirst = lineIdx === 0;
                     const photos = (r.assets ?? []).filter((a: any) => ["photo", "mockup", "bat", "video"].includes(a.kind));
-                    const envDest = r.external_jobs?.[0]?.destination ?? r.attributes?.envoyer_pour ?? "";
+                    const destValue = r.technique || r.external_jobs?.[0]?.destination || r.attributes?.envoyer_pour || "";
                     const matchedBag =
                       origin === "serigraphie"
                         ? stockItems.find((s) => s.id === r.attributes?.stock_item_id) ??
@@ -153,22 +147,10 @@ export default function OrdersTableView({ sheet, visibleGroups }: { sheet: Order
                               <span className="rounded bg-slate-200/80 px-1.5 py-0.5 text-[9px] font-bold text-slate-700">
                                 {g.etatSummary.doneCount}/{g.etatSummary.totalCount} منتهي
                               </span>
-                              <button
-                                type="button"
-                                onClick={() => setPrintTarget({ order: g.order, lines: g.lines, infographeId: g.infographeId, photographerId: g.photographerId })}
-                                className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[9px] font-extrabold transition hover:opacity-85 ${PRINT_STATUS_STYLE[pStatus]}`}
-                                title={
-                                  pLast
-                                    ? `${PRINT_STATUS_LABEL[pStatus]} (${pCount}×) — آخر طباعة: ${fmtDateTime(pLast)}`
-                                    : "اضغط للطباعة أو عرض سجل الطباعة"
-                                }
-                              >
-                                <span className={`h-1.5 w-1.5 rounded-full ${PRINT_STATUS_DOT[pStatus]}`} />
-                                <span>🖨 {PRINT_STATUS_LABEL[pStatus]}{pCount > 0 ? ` (${pCount})` : ""}</span>
-                              </button>
                               {canCreate && editableOrder && (
                                 <button
                                   onClick={() => {
+                                    setEditOrderTarget(null);
                                     setAppendTarget({
                                       orderId: g.orderId,
                                       customerName: g.order?.customers?.name ?? "",
@@ -227,6 +209,57 @@ export default function OrdersTableView({ sheet, visibleGroups }: { sheet: Order
                           </td>
                         )}
 
+                        {/* Déstiner à الموحد بألوان واضحة أمام اسم الزبون */}
+                        <td className="px-1 py-1.5 align-top">
+                          <select
+                            disabled={!editableOrder}
+                            value={destValue}
+                            onChange={async (e) => {
+                              const t = e.target.value;
+                              const isExternal = envOptions.includes(t);
+                              const nextAttrs = { ...(r.attributes ?? {}), envoyer_pour: isExternal ? t : undefined };
+                              await patchLine(r.id, { technique: t, attributes: nextAttrs });
+                              if (isExternal) {
+                                await supabase.from("external_jobs").insert({
+                                  order_line_id: r.id,
+                                  destination: t,
+                                  sent_date: new Date().toISOString().slice(0, 10),
+                                });
+                              }
+                              if (t === "Sérigraphie" && origin === "impression") {
+                                const { data: existingChild } = await supabase
+                                  .from("order_lines")
+                                  .select("id")
+                                  .eq("parent_line_id", r.id)
+                                  .maybeSingle();
+                                if (!existingChild) {
+                                  await supabase.from("order_lines").insert({
+                                    order_id: r.order_id,
+                                    parent_line_id: r.id,
+                                    article_text: r.article_text,
+                                    quantite: r.quantite,
+                                    qty_detail: r.qty_detail,
+                                    technique: "Sérigraphie",
+                                    origin: "serigraphie",
+                                    etat: r.etat,
+                                    infographe_id: r.infographe_id,
+                                    photographer_id: r.photographer_id,
+                                    remarque: r.remarque,
+                                    montage_state: r.montage_state,
+                                  });
+                                  notifyToast("تم إرسال الصنف تلقائياً لصفحة Sérigraphie ✓");
+                                }
+                              }
+                            }}
+                            className={`w-full rounded-full border px-1.5 py-0.5 text-[10px] font-extrabold outline-none disabled:opacity-70 ${getDestinationStyle(destValue)}`}
+                          >
+                            {!unifiedDestinations.includes(destValue) && destValue && (
+                              <option value={destValue}>{destValue}</option>
+                            )}
+                            {unifiedDestinations.map((t) => <option key={t} value={t}>{t}</option>)}
+                          </select>
+                        </td>
+
                         {/* Infographe (مرة واحدة للزبون + شارة BAT) */}
                         {isFirst && (
                           <td rowSpan={span} className={`border-l border-slate-200 px-1 py-1.5 align-top ${zebra}`}>
@@ -254,85 +287,108 @@ export default function OrdersTableView({ sheet, visibleGroups }: { sheet: Order
                           </td>
                         )}
 
-                        {/* Déstiner à (Impression only - per item) */}
-                        {origin === "impression" && (
-                          <td className="px-1 py-1.5 align-top">
-                            <select
-                              disabled={!editableOrder}
-                              value={r.technique}
-                              onChange={async (e) => {
-                                const t = e.target.value;
-                                await patchLine(r.id, { technique: t });
-                                if (t === "Sérigraphie") {
-                                  const { data: existingChild } = await supabase
-                                    .from("order_lines")
-                                    .select("id")
-                                    .eq("parent_line_id", r.id)
-                                    .maybeSingle();
-                                  if (!existingChild) {
-                                    await supabase.from("order_lines").insert({
-                                      order_id: r.order_id,
-                                      parent_line_id: r.id,
-                                      article_text: r.article_text,
-                                      quantite: r.quantite,
-                                      qty_detail: r.qty_detail,
-                                      technique: "Sérigraphie",
-                                      origin: "serigraphie",
-                                      etat: r.etat,
-                                      infographe_id: r.infographe_id,
-                                      photographer_id: r.photographer_id,
-                                      remarque: r.remarque,
-                                      montage_state: r.montage_state,
-                                    });
-                                    notifyToast("تم إرسال الصنف تلقائياً لصفحة Sérigraphie ✓");
-                                  }
-                                }
-                              }}
-                              className={"w-full rounded-md border px-1 py-0.5 text-[10px] font-bold " + (r.technique === "Sérigraphie" ? "border-pink-200 bg-pink-50 text-pink-800" : "border-slate-200 bg-slate-50 text-slate-700")}
-                            >
-                              {techOptions.map((t) => <option key={t} value={t}>{t}</option>)}
-                            </select>
-                          </td>
-                        )}
-
-                        {/* Article (قابل للتعديل السريع بالنقر + التفاصيل والملاحظة الخاصة بالمنتج) */}
+                        {/* Article + زر تعديل الطلب كاملاً أمام الصنف + ملاحظة المنتج */}
                         <td className="px-2 py-1.5 align-top">
-                          {editArtId === r.id && editableOrder ? (
-                            <input
-                              autoFocus
-                              value={editArtVal}
-                              onChange={(e) => setEditArtVal(e.target.value)}
-                              onBlur={async () => {
-                                if (editArtVal.trim()) await patchLine(r.id, { article_text: editArtVal.trim() });
-                                setEditArtId(null);
-                              }}
-                              onKeyDown={async (e) => {
-                                if (e.key === "Enter") {
-                                  if (editArtVal.trim()) await patchLine(r.id, { article_text: editArtVal.trim() });
-                                  setEditArtId(null);
-                                }
-                              }}
-                              className="w-full rounded border border-rose-400 px-1.5 py-0.5 text-[11px]"
-                            />
-                          ) : (
-                            <div
-                              onClick={() => { if (editableOrder) { setEditArtId(r.id); setEditArtVal(r.article_text ?? ""); } }}
-                              className={"break-words text-[11px] font-semibold leading-snug text-slate-900 " + (editableOrder ? "cursor-pointer hover:text-rose-600 " : "") + (r.etat === "annule" ? "line-through" : "")}
-                              title={editableOrder ? "اضغط لتعديل الصنف" : "عرض فقط"}
-                            >
-                              {r.article_text}
+                          <div className="flex items-start gap-1">
+                            {editableOrder && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setAppendTarget(null);
+                                  setEditOrderTarget({
+                                    orderId: g.orderId,
+                                    channelId: g.order?.channel_id ?? "",
+                                    customerId: g.order?.customer_id ?? null,
+                                    customerName: g.order?.customers?.name ?? "",
+                                    date: g.order?.date ?? "",
+                                    dueDate: g.order?.due_date ?? "",
+                                    infographeId: g.infographeId,
+                                    photographerId: g.photographerId,
+                                    remarque: g.order?.notes ?? "",
+                                    montage: g.hasMontage,
+                                    urgent: isUrgent,
+                                    lines: g.lines,
+                                  });
+                                  setDrawerOpen(true);
+                                }}
+                                className="mt-0.5 shrink-0 rounded border border-slate-200 bg-slate-50 px-1 py-0.5 text-[10px] text-slate-600 hover:border-rose-400 hover:bg-rose-50 hover:text-rose-700"
+                                title="تعديل الطلب كاملاً"
+                              >
+                                ✏️
+                              </button>
+                            )}
+                            <div className="min-w-0 flex-1">
+                              {editArtId === r.id && editableOrder ? (
+                                <input
+                                  autoFocus
+                                  value={editArtVal}
+                                  onChange={(e) => setEditArtVal(e.target.value)}
+                                  onBlur={async () => {
+                                    if (editArtVal.trim()) await patchLine(r.id, { article_text: editArtVal.trim() });
+                                    setEditArtId(null);
+                                  }}
+                                  onKeyDown={async (e) => {
+                                    if (e.key === "Enter") {
+                                      if (editArtVal.trim()) await patchLine(r.id, { article_text: editArtVal.trim() });
+                                      setEditArtId(null);
+                                    }
+                                  }}
+                                  className="w-full rounded border border-rose-400 px-1.5 py-0.5 text-[11px]"
+                                />
+                              ) : (
+                                <div
+                                  onClick={() => { if (editableOrder) { setEditArtId(r.id); setEditArtVal(r.article_text ?? ""); } }}
+                                  className={"break-words text-[11px] font-semibold leading-snug text-slate-900 " + (editableOrder ? "cursor-pointer hover:text-rose-600 " : "") + (r.etat === "annule" ? "line-through" : "")}
+                                  title={editableOrder ? "اضغط لتعديل اسم الصنف" : "عرض فقط"}
+                                >
+                                  {r.article_text}
+                                </div>
+                              )}
                             </div>
-                          )}
+                          </div>
                           {r.details && (
                             <div className="mt-0.5 break-words text-[10px] text-slate-500">
                               <span className="font-bold text-slate-600">تفاصيل:</span> {r.details}
                             </div>
                           )}
-                          {r.remarque && r.remarque !== g.order?.notes && (
-                            <div className="mt-0.5 break-words text-[10px] text-indigo-700">
-                              <span className="font-bold">ملاحظة:</span> {r.remarque}
-                            </div>
-                          )}
+                          {/* ملاحظة خاصة بهذا المنتج قابلة للتعديل المباشر */}
+                          <div className="mt-0.5">
+                            {editRemLineId === r.id && editableOrder ? (
+                              <input
+                                autoFocus
+                                value={editRemLineVal}
+                                onChange={(e) => setEditRemLineVal(e.target.value)}
+                                onBlur={async () => {
+                                  await updateLineRemarque(r.id, editRemLineVal);
+                                  setEditRemLineId(null);
+                                }}
+                                onKeyDown={async (e) => {
+                                  if (e.key === "Enter") {
+                                    await updateLineRemarque(r.id, editRemLineVal);
+                                    setEditRemLineId(null);
+                                  }
+                                }}
+                                placeholder="ملاحظة خاصة بهذا الصنف..."
+                                className="w-full rounded border border-indigo-400 px-1.5 py-0.5 text-[10px]"
+                              />
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={!editableOrder}
+                                onClick={() => {
+                                  setEditRemLineId(r.id);
+                                  setEditRemLineVal(r.remarque ?? "");
+                                }}
+                                className="text-right text-[10px] text-indigo-700 hover:underline disabled:no-underline"
+                              >
+                                {r.remarque ? (
+                                  <span><b className="text-indigo-800">ملاحظة الصنف:</b> {r.remarque}</span>
+                                ) : editableOrder ? (
+                                  <span className="text-slate-300 hover:text-indigo-600">+ ملاحظة للصنف</span>
+                                ) : null}
+                              </button>
+                            )}
+                          </div>
                           {bomReqs.length > 0 ? (
                             <div className="mt-1 flex flex-wrap gap-1">
                               {bomReqs.slice(0, 3).map((b) => {
@@ -401,31 +457,8 @@ export default function OrdersTableView({ sheet, visibleGroups }: { sheet: Order
                           )}
                         </td>
 
-                        {/* Envoyer pour / Sérigraphe */}
-                        {origin === "impression" ? (
-                          <td className="px-1 py-1.5 align-top">
-                            <select
-                              disabled={!editableOrder}
-                              value={envDest}
-                              onChange={async (e) => {
-                                const v = e.target.value;
-                                const nextAttrs = { ...(r.attributes ?? {}), envoyer_pour: v || undefined };
-                                await patchLine(r.id, { attributes: nextAttrs });
-                                if (v) {
-                                  await supabase.from("external_jobs").insert({
-                                    order_line_id: r.id,
-                                    destination: v,
-                                    sent_date: new Date().toISOString().slice(0, 10),
-                                  });
-                                }
-                              }}
-                              className="w-full rounded-lg border border-slate-200 bg-white px-1 py-1 text-[10px] disabled:opacity-60"
-                            >
-                              <option value="">داخلي</option>
-                              {envOptions.map((o) => <option key={o} value={o}>{o}</option>)}
-                            </select>
-                          </td>
-                        ) : (
+                        {/* Sérigraphe (Sérigraphie only) */}
+                        {origin === "serigraphie" && (
                           <td className="px-1 py-1.5 align-top">
                             <select
                               disabled={!editableOrder}
@@ -450,7 +483,7 @@ export default function OrdersTableView({ sheet, visibleGroups }: { sheet: Order
                           </td>
                         )}
 
-                        {/* Etat (لكل منتج على حدة) */}
+                        {/* Etat (لكل منتج على حدة — مع خانة تم الطباعة قبل En cours) */}
                         <td className="px-1 py-1.5 align-top">
                           <select
                             disabled={!canChangeEtat}
@@ -459,6 +492,7 @@ export default function OrdersTableView({ sheet, visibleGroups }: { sheet: Order
                             className={"w-full rounded-full border px-1.5 py-0.5 text-[10px] font-bold outline-none disabled:opacity-70 " + ETAT_STYLE[r.etat as Etat]}
                           >
                             <option value="en_attente">En attente</option>
+                            <option value="imprime">تم الطباعة</option>
                             <option value="en_cours">En cours</option>
                             <option value="finie">Finie</option>
                             <option value="annule">Annulé</option>

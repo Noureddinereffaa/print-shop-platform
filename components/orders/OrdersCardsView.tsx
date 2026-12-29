@@ -1,5 +1,5 @@
 "use client";
-import { Etat, ETAT_ROW_BG, ETAT_STYLE, fmtDateTime, fmtNum, PRINT_STATUS_DOT, PRINT_STATUS_LABEL, PRINT_STATUS_STYLE, PrintStatus } from "@/lib/shop";
+import { Etat, ETAT_ROW_BG, ETAT_STYLE, fmtNum, getDestinationStyle } from "@/lib/shop";
 import { OrderSheetController } from "@/components/orders/useOrderSheet";
 
 export default function OrdersCardsView({ sheet, visibleGroups }: { sheet: OrderSheetController; visibleGroups: any[] }) {
@@ -10,7 +10,7 @@ export default function OrdersCardsView({ sheet, visibleGroups }: { sheet: Order
     canCreate, canChangeEtat, canComplete, canUpload, canModifyOrder,
     updateOrderInfographe, toggleOrderMontage, completeWholeOrder,
     updateLineEtat, patchLine, moveQueue,
-    setAppendTarget, setDrawerOpen, setPhotoModal, triggerPhotoUpload, setDetailsTarget, setPrintTarget,
+    setAppendTarget, setEditOrderTarget, setDrawerOpen, setPhotoModal, triggerPhotoUpload, setDetailsTarget,
   } = sheet;
 
   return (
@@ -26,9 +26,6 @@ export default function OrdersCardsView({ sheet, visibleGroups }: { sheet: Order
               const allLinesFinie = activeLines.length > 0 && activeLines.every((l: any) => l.etat === "finie");
               const editableOrder = canModifyOrder(g.order);
               const ownerLabel = g.order?.created_by_account_id ? accountLabels.get(g.order.created_by_account_id) : null;
-              const pStatus = (g.order?.print_status ?? "non_imprime") as PrintStatus;
-              const pCount = Number(g.order?.print_count ?? 0);
-              const pLast = g.order?.last_printed_at ?? null;
               return (
                 <div key={g.orderId} className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
                   <div className="space-y-1.5 border-b border-slate-100 bg-slate-50/80 px-3 py-2">
@@ -42,15 +39,6 @@ export default function OrdersCardsView({ sheet, visibleGroups }: { sheet: Order
                           <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[9px] font-bold text-slate-500">🔒 {ownerLabel}</span>
                         )}
                         <span className="rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-bold text-slate-700">{g.etatSummary.doneCount}/{g.etatSummary.totalCount} منتهي</span>
-                        <button
-                          type="button"
-                          onClick={() => setPrintTarget({ order: g.order, lines: g.lines, infographeId: g.infographeId, photographerId: g.photographerId })}
-                          className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-extrabold ${PRINT_STATUS_STYLE[pStatus]}`}
-                          title={pLast ? `آخر طباعة: ${fmtDateTime(pLast)}` : "طباعة الطلب"}
-                        >
-                          <span className={`h-1.5 w-1.5 rounded-full ${PRINT_STATUS_DOT[pStatus]}`} />
-                          🖨 {PRINT_STATUS_LABEL[pStatus]}{pCount > 0 ? ` (${pCount})` : ""}
-                        </button>
                         {isUrgent && <span className="rounded bg-red-600 px-1.5 py-0.5 text-[9px] font-bold text-white">Urgent</span>}
                         {g.carried && <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[9px] font-bold text-amber-800">مُرحَّل</span>}
                       </div>
@@ -93,6 +81,7 @@ export default function OrdersCardsView({ sheet, visibleGroups }: { sheet: Order
                       {canCreate && editableOrder && (
                         <button
                           onClick={() => {
+                            setEditOrderTarget(null);
                             setAppendTarget({
                               orderId: g.orderId,
                               customerName: g.order?.customers?.name ?? "",
@@ -111,6 +100,31 @@ export default function OrdersCardsView({ sheet, visibleGroups }: { sheet: Order
                           + صنف
                         </button>
                       )}
+                      {editableOrder && (
+                        <button
+                          onClick={() => {
+                            setAppendTarget(null);
+                            setEditOrderTarget({
+                              orderId: g.orderId,
+                              channelId: g.order?.channel_id ?? "",
+                              customerId: g.order?.customer_id ?? null,
+                              customerName: g.order?.customers?.name ?? "",
+                              date: g.order?.date ?? "",
+                              dueDate: g.order?.due_date ?? "",
+                              infographeId: g.infographeId,
+                              photographerId: g.photographerId,
+                              remarque: g.order?.notes ?? "",
+                              montage: g.hasMontage,
+                              urgent: isUrgent,
+                              lines: g.lines,
+                            });
+                            setDrawerOpen(true);
+                          }}
+                          className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-[10px] font-bold text-slate-700"
+                        >
+                          ✏️ تعديل
+                        </button>
+                      )}
                     </div>
                     {g.remarqueText && <div className="text-[11px] text-slate-600">📝 {g.remarqueText}</div>}
                   </div>
@@ -121,9 +135,17 @@ export default function OrdersCardsView({ sheet, visibleGroups }: { sheet: Order
                       return (
                         <div key={r.id} className={"px-3 py-2 " + (ETAT_ROW_BG[r.etat as Etat] ?? "")}>
                           <div className="flex items-center justify-between gap-2">
-                            <div className="text-xs font-bold text-slate-800">{r.article_text}</div>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className={`rounded-full border px-2 py-0.5 text-[10px] font-extrabold ${getDestinationStyle(r.technique)}`}>
+                                {r.technique}
+                              </span>
+                              <div className="text-xs font-bold text-slate-800">{r.article_text}</div>
+                            </div>
                             <span className="shrink-0 rounded-lg bg-slate-900 px-2 py-0.5 text-[11px] font-bold text-white">× {r.qty_detail === "غير محدد" ? "—" : (r.qty_detail ?? fmtNum(r.quantite))}</span>
                           </div>
+                          {r.remarque && (
+                            <div className="mt-1 text-[10px] font-semibold text-indigo-700">ملاحظة الصنف: {r.remarque}</div>
+                          )}
                           <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                             <select
                               disabled={!canChangeEtat}
@@ -132,6 +154,7 @@ export default function OrdersCardsView({ sheet, visibleGroups }: { sheet: Order
                               className={"rounded-full border px-2.5 py-0.5 text-[11px] font-bold disabled:opacity-70 " + ETAT_STYLE[r.etat as Etat]}
                             >
                               <option value="en_attente">En attente</option>
+                              <option value="imprime">تم الطباعة</option>
                               <option value="en_cours">En cours</option>
                               <option value="finie">Finie</option>
                               <option value="annule">Annulé</option>

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 import { getMe } from "@/lib/me";
-import { fmtDateTime, PRINT_STATUS_DOT, PRINT_STATUS_LABEL, PRINT_STATUS_STYLE, PrintStatus } from "@/lib/shop";
+import { fmtDateTime } from "@/lib/shop";
 import {
   TASK_STATUS_LABEL,
   TASK_STATUS_STYLE,
@@ -277,8 +277,6 @@ export default function MyTasksPage() {
               {filtered.map((t) => {
                 const tType = (t.type ?? "print") as TaskType;
                 const tStatus = (t.status ?? "open") as TaskStatus;
-                const pStatus = (t.order?.print_status ?? "non_imprime") as PrintStatus;
-                const pCount = Number(t.order?.print_count ?? 0);
                 const ch = t.order?.channels;
                 const pageHref = t.order_line?.origin === "serigraphie" ? "/serigraphie" : "/impression";
                 const isUrgent = t.priority === "urgent" || t.order?.priority === "urgent";
@@ -339,15 +337,9 @@ export default function MyTasksPage() {
                     </td>
 
                     <td className="px-3 py-2.5 align-top">
-                      <div className="flex flex-col items-start gap-1">
-                        <span className={`rounded-full border px-2 py-0.5 text-[10px] font-extrabold ${TASK_STATUS_STYLE[tStatus]}`}>
-                          {TASK_STATUS_LABEL[tStatus]}
-                        </span>
-                        <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold ${PRINT_STATUS_STYLE[pStatus]}`}>
-                          <span className={`h-1.5 w-1.5 rounded-full ${PRINT_STATUS_DOT[pStatus]}`} />
-                          🖨 {PRINT_STATUS_LABEL[pStatus]}{pCount > 0 ? ` (${pCount})` : ""}
-                        </span>
-                      </div>
+                      <span className={`rounded-full border px-2 py-0.5 text-[10px] font-extrabold ${TASK_STATUS_STYLE[tStatus]}`}>
+                        {TASK_STATUS_LABEL[tStatus]}
+                      </span>
                     </td>
 
                     <td className="px-3 py-2.5 align-top font-mono text-[10px] text-slate-500">

@@ -2,7 +2,6 @@
 import QuickOrderDrawer from "@/components/QuickOrderDrawer";
 import LineDetailsDrawer from "@/components/LineDetailsDrawer";
 import PhotoModal from "@/components/orders/PhotoModal";
-import PrintOrderModal from "@/components/orders/PrintOrderModal";
 import TableView from "@/components/orders/OrdersTableView";
 import CardsView from "@/components/orders/OrdersCardsView";
 import { useOrderSheet } from "@/components/orders/useOrderSheet";
@@ -16,14 +15,13 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
   const visibleSeps = s.separators.filter((sp: any) => !sp.month || s.month === "all" || s.month === "active" || sp.month === s.month);
   const {
     me, channels, users, techOptions, toast, fileRef, handlePhotoFile,
-    search, setSearch, fChannel, setFChannel, fTech, setFTech, fWorker, setFWorker, fEtat, setFEtat, fPrint, setFPrint,
+    search, setSearch, fChannel, setFChannel, fTech, setFTech, fWorker, setFWorker, fEtat, setFEtat,
     onlyMine, setOnlyMine, onlyUrgent, setOnlyUrgent,
     canViewPage, canExport, canCreate,
     showSepInput, setShowSepInput, newSepText, setNewSepText, addSeparator,
     month, setMonth, setLimitShow, limitShow, pageSize, setPageSize, sortBy, setSortBy,
     stats, carriedCount, myOpenOrderCount, loading, filtered, groupedOrders,
-    drawerOpen, setDrawerOpen, appendTarget, setAppendTarget, detailsTarget, setDetailsTarget,
-    printTarget, setPrintTarget, applyPrintPatch, userMap,
+    drawerOpen, setDrawerOpen, appendTarget, setAppendTarget, editOrderTarget, setEditOrderTarget, detailsTarget, setDetailsTarget,
     photoModal, setPhotoModal, loadRows, loadMeta, notifyToast,
     stockItems, bomCache, exportCsv,
   } = s;
@@ -175,12 +173,6 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
             <option value="">كل الفريق</option>
             {users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
           </select>
-          <select value={fPrint} onChange={(e) => setFPrint(e.target.value)} className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-700 outline-none focus:border-rose-400">
-            <option value="">🖨 كل حالات الطباعة</option>
-            <option value="non_imprime">⚪ Non imprimé</option>
-            <option value="imprime">🟢 Imprimé</option>
-            <option value="reimprime">🟠 Réimprimé</option>
-          </select>
           <select
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value as any)}
@@ -228,6 +220,7 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
             {[
               { v: "", l: `الكل (${fmtNum(stats.clients)} زبون • ${fmtNum(stats.total)} صنف)`, cls: "bg-slate-900 text-white shadow-sm", off: "bg-slate-100 text-slate-700" },
               { v: "en_attente", l: `En attente (${stats.attente})`, cls: "bg-slate-700 text-white shadow-sm", off: "bg-slate-100 text-slate-600" },
+              { v: "imprime", l: `تم الطباعة (${stats.imprime})`, cls: "bg-indigo-600 text-white shadow-sm", off: "bg-indigo-100 text-indigo-800" },
               { v: "en_cours", l: `En cours (${stats.cours})`, cls: "bg-amber-500 text-white shadow-sm", off: "bg-amber-100 text-amber-800" },
               { v: "finie", l: `Finie (${stats.finie})`, cls: "bg-emerald-600 text-white shadow-sm", off: "bg-emerald-100 text-emerald-800" },
               { v: "annule", l: `Annulé (${stats.annule})`, cls: "bg-rose-600 text-white shadow-sm", off: "bg-rose-100 text-rose-700" },
@@ -247,9 +240,9 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
               </span>
             )}
           </div>
-          {(fChannel || fTech || fWorker || fEtat || fPrint || onlyMine || onlyUrgent || search) && (
+          {(fChannel || fTech || fWorker || fEtat || onlyMine || onlyUrgent || search) && (
             <button
-              onClick={() => { setSearch(""); setFChannel(""); setFTech(""); setFWorker(""); setFEtat(""); setFPrint(""); setOnlyMine(false); setOnlyUrgent(false); }}
+              onClick={() => { setSearch(""); setFChannel(""); setFTech(""); setFWorker(""); setFEtat(""); setOnlyMine(false); setOnlyUrgent(false); }}
               className="rounded-lg bg-rose-50 px-2.5 py-1 font-bold text-rose-600 transition hover:bg-rose-100"
             >
               مسح الفلاتر ✕
@@ -290,15 +283,15 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
       ) : filtered.length === 0 ? (
         <div className="rounded-2xl border-2 border-dashed border-slate-200 bg-white py-14 text-center">
           <div className="text-sm font-bold text-slate-600">
-            {(fChannel || fTech || fWorker || fEtat || fPrint || onlyMine || onlyUrgent || search)
+            {(fChannel || fTech || fWorker || fEtat || onlyMine || onlyUrgent || search)
               ? "لا توجد طلبات مطابقة للفلاتر المحددة"
               : `لا توجد طلبات مسجلة في ${monthLabel(month)}`}
           </div>
           <div className="mt-2 flex items-center justify-center gap-2">
-            {(fChannel || fTech || fWorker || fEtat || fPrint || onlyMine || onlyUrgent || search) ? (
+            {(fChannel || fTech || fWorker || fEtat || onlyMine || onlyUrgent || search) ? (
               <button
                 type="button"
-                onClick={() => { setSearch(""); setFChannel(""); setFTech(""); setFWorker(""); setFEtat(""); setFPrint(""); setOnlyMine(false); setOnlyUrgent(false); }}
+                onClick={() => { setSearch(""); setFChannel(""); setFTech(""); setFWorker(""); setFEtat(""); setOnlyMine(false); setOnlyUrgent(false); }}
                 className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100"
               >
                 مسح جميع الفلاتر
@@ -356,20 +349,12 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
 
       {photoModal && <PhotoModal sheet={s} />}
 
-      <PrintOrderModal
-        target={printTarget}
-        me={me}
-        userMap={userMap}
-        onClose={() => setPrintTarget(null)}
-        onPrinted={applyPrintPatch}
-        onToast={notifyToast}
-      />
-
-            <QuickOrderDrawer
+      <QuickOrderDrawer
         open={drawerOpen}
         origin={origin}
         appendToOrder={appendTarget}
-        onClose={() => { setDrawerOpen(false); setAppendTarget(null); }}
+        editOrder={editOrderTarget}
+        onClose={() => { setDrawerOpen(false); setAppendTarget(null); setEditOrderTarget(null); }}
         onSaved={() => {
           loadRows(true);
           loadMeta();

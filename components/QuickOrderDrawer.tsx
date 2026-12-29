@@ -11,6 +11,8 @@ import {
   SAC_FAMILIES,
   SAC_DIMS,
   SAC_COLORS,
+  getDestinationStyle,
+  mergeUnifiedDestinations,
   parseSacSpecs,
   parseQtyInput,
   matchStockBag,
@@ -39,12 +41,27 @@ export interface AppendOrderTarget {
   montage?: boolean;
 }
 
+export interface EditOrderTarget {
+  orderId: string;
+  channelId: string;
+  customerId: string | null;
+  customerName: string;
+  date: string;
+  dueDate: string;
+  infographeId: string;
+  photographerId: string;
+  remarque: string;
+  montage: boolean;
+  urgent: boolean;
+  lines: any[];
+}
+
 interface LineDraft {
+  id?: string;
   product_id: string | null;
   article_text: string;
   quantite_raw: string;
   technique: string;
-  external_to: string;
   serigraphe_id: string;
   details: string;
   remarque: string;
@@ -62,7 +79,6 @@ const emptyLine = (defaultTech: string): LineDraft => ({
   article_text: "",
   quantite_raw: "1",
   technique: defaultTech,
-  external_to: "",
   serigraphe_id: "",
   details: "",
   remarque: "",
@@ -79,12 +95,14 @@ export default function QuickOrderDrawer({
   open,
   origin,
   appendToOrder,
+  editOrder,
   onClose,
   onSaved,
 }: {
   open: boolean;
   origin: "impression" | "serigraphie";
   appendToOrder?: AppendOrderTarget | null;
+  editOrder?: EditOrderTarget | null;
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -119,16 +137,50 @@ export default function QuickOrderDrawer({
 
   useEffect(() => {
     if (!open) return;
-    setLines([emptyLine(defaultTech)]);
-    setCustomerName(appendToOrder?.customerName ?? "");
-    setCustomerId(null);
-    setDate(appendToOrder?.date ?? new Date().toISOString().slice(0, 10));
-    setDueDate("");
-    setInfographeId(appendToOrder?.infographeId ?? "");
-    setPhotographerId(appendToOrder?.photographerId ?? "");
-    setOrderRemarque(appendToOrder?.remarque ?? "");
-    setMontage(Boolean(appendToOrder?.montage));
-    setUrgent(false);
+    if (editOrder) {
+      setCustomerName(editOrder.customerName);
+      setCustomerId(editOrder.customerId);
+      setChannelId(editOrder.channelId);
+      setDate(editOrder.date || new Date().toISOString().slice(0, 10));
+      setDueDate(editOrder.dueDate || "");
+      setInfographeId(editOrder.infographeId || "");
+      setPhotographerId(editOrder.photographerId || "");
+      setOrderRemarque(editOrder.remarque || "");
+      setMontage(Boolean(editOrder.montage));
+      setUrgent(Boolean(editOrder.urgent));
+      setLines(
+        editOrder.lines.length > 0
+          ? editOrder.lines.map((r: any) => ({
+              id: r.id,
+              product_id: r.product_id ?? null,
+              article_text: r.article_text ?? "",
+              quantite_raw: String(r.qty_detail ?? r.quantite ?? "1"),
+              technique: r.technique || r.external_jobs?.[0]?.destination || r.attributes?.envoyer_pour || defaultTech,
+              serigraphe_id: r.serigraphe_id ?? "",
+              details: r.details ?? "",
+              remarque: r.remarque ?? "",
+              mockup_file: null,
+              mockup_preview: "",
+              sac_family: r.attributes?.sac?.family ?? "",
+              sac_dim: r.attributes?.sac?.dimension ?? "",
+              sac_color: r.attributes?.sac?.color ?? "",
+              sac_rv: Boolean(r.attributes?.sac?.recto_verso),
+              sac_nb_colors: Number(r.attributes?.sac?.nb_couleurs ?? 1),
+            }))
+          : [emptyLine(defaultTech)]
+      );
+    } else {
+      setLines([emptyLine(defaultTech)]);
+      setCustomerName(appendToOrder?.customerName ?? "");
+      setCustomerId(null);
+      setDate(appendToOrder?.date ?? new Date().toISOString().slice(0, 10));
+      setDueDate("");
+      setInfographeId(appendToOrder?.infographeId ?? "");
+      setPhotographerId(appendToOrder?.photographerId ?? "");
+      setOrderRemarque(appendToOrder?.remarque ?? "");
+      setMontage(Boolean(appendToOrder?.montage));
+      setUrgent(false);
+    }
     setErr("");
     setSavedBanner("");
 
@@ -244,33 +296,54 @@ export default function QuickOrderDrawer({
 
     setSaving(true);
     try {
-      let targetOrderId = appendToOrder?.orderId ?? "";
       const effectiveCustomer = appendToOrder?.customerName ?? customerName.trim();
       const effectiveDate = appendToOrder?.date ?? date;
 
-      if (!targetOrderId) {
-        let cid = customerId;
-        if (!cid) {
-          const safeCustPattern = effectiveCustomer.replace(/[\\%_]/g, "\\$&");
-          const { data: ex, error: exErr } = await supabase
-            .from("customers")
-            .select("id")
-            .ilike("name", safeCustPattern)
-            .limit(1)
-            .maybeSingle();
-          if (exErr) throw exErr;
-          if (ex) cid = ex.id;
-          else {
-            const { data: created, error: ce } = await supabase
-              .from("customers")
-              .insert({ name: effectiveCustomer })
-              .select("id")
-              .single();
-            if (ce) throw ce;
-            cid = created.id;
-          }
-        }
+      const resolveCustomerId = async () => {
+        if (customerId && (!editOrder || effectiveCustomer === editOrder.customerName)) return customerId;
+        const safeCustPattern = effectiveCustomer.replace(/[\\%_]/g, "\\$&");
+        const { data: ex, error: exErr } = await supabase
+          .from("customers")
+          .select("id")
+          .ilike("name", safeCustPattern)
+          .limit(1)
+          .maybeSingle();
+        if (exErr) throw exErr;
+        if (ex) return ex.id;
+        const { data: created, error: ce } = await supabase
+          .from("customers")
+          .insert({ name: effectiveCustomer })
+          .select("id")
+          .single();
+        if (ce) throw ce;
+        return created.id;
+      };
 
+      let targetOrderId = editOrder?.orderId ?? appendToOrder?.orderId ?? "";
+      if (editOrder) {
+        const cid = await resolveCustomerId();
+        const { error: oe } = await supabase
+          .from("orders")
+          .update({
+            date: effectiveDate,
+            due_date: dueDate || null,
+            channel_id: channelId,
+            customer_id: cid,
+            photographer_id: photographerId || null,
+            priority: urgent ? "urgent" : "normal",
+            notes: orderRemarque.trim() || null,
+          })
+          .eq("id", editOrder.orderId);
+        if (oe) throw oe;
+
+        const keptIds = new Set(valid.map((l) => l.id).filter(Boolean) as string[]);
+        const removedIds = editOrder.lines.map((r: any) => r.id).filter((id: string) => !keptIds.has(id));
+        if (removedIds.length > 0) {
+          const { error: de } = await supabase.from("order_lines").delete().in("id", removedIds);
+          if (de) throw de;
+        }
+      } else if (!targetOrderId) {
+        const cid = await resolveCustomerId();
         const { data: order, error: oe } = await supabase
           .from("orders")
           .insert({
@@ -349,36 +422,73 @@ export default function QuickOrderDrawer({
             })
           : { bomVersionId: null, requirements: [] };
 
+        const isExternalDest = envOptions.includes(l.technique);
         const baseAttrs: any = {};
-        if (l.external_to) baseAttrs.envoyer_pour = l.external_to;
+        if (isExternalDest) baseAttrs.envoyer_pour = l.technique;
         if (sacObj) baseAttrs.sac = sacObj;
         if (matchedBag) baseAttrs.stock_item_id = matchedBag.id;
         if (bomRes.requirements.length > 0) baseAttrs.stock_reserved = true;
 
-        const { data: primaryLine, error: le } = await supabase
-          .from("order_lines")
-          .insert({
-            order_id: targetOrderId,
-            product_id: resolvedProductId,
-            bom_version_id: bomRes.bomVersionId,
-            article_text: cleanArticle,
-            quantite: qty,
-            qty_detail: detail,
-            technique: l.technique,
-            origin,
-            etat: "en_attente",
-            infographe_id: infographeId || null,
-            serigraphe_id: origin === "serigraphie" ? l.serigraphe_id || null : null,
-            photographer_id: photographerId || null,
-            design_state: infographeId ? "wip" : "none",
-            montage_state: montage ? "montage" : null,
-            details: l.details.trim() || null,
-            remarque: l.remarque.trim() || orderRemarque.trim() || null,
-            attributes: baseAttrs,
-          })
-          .select("*")
-          .single();
-        if (le) throw le;
+        let primaryLine: any;
+        if (editOrder && l.id) {
+          const { data: updatedLine, error: ue } = await supabase
+            .from("order_lines")
+            .update({
+              product_id: resolvedProductId,
+              bom_version_id: bomRes.bomVersionId,
+              article_text: cleanArticle,
+              quantite: qty,
+              qty_detail: detail,
+              technique: l.technique,
+              infographe_id: infographeId || null,
+              serigraphe_id: isSer ? l.serigraphe_id || null : null,
+              photographer_id: photographerId || null,
+              design_state: infographeId ? "wip" : "none",
+              montage_state: montage ? "montage" : null,
+              details: l.details.trim() || null,
+              remarque: l.remarque.trim() || null,
+              attributes: baseAttrs,
+            })
+            .eq("id", l.id)
+            .select("*")
+            .single();
+          if (ue) throw ue;
+          primaryLine = updatedLine;
+        } else {
+          const { data: insertedLine, error: le } = await supabase
+            .from("order_lines")
+            .insert({
+              order_id: targetOrderId,
+              product_id: resolvedProductId,
+              bom_version_id: bomRes.bomVersionId,
+              article_text: cleanArticle,
+              quantite: qty,
+              qty_detail: detail,
+              technique: l.technique,
+              origin,
+              etat: "en_attente",
+              infographe_id: infographeId || null,
+              serigraphe_id: origin === "serigraphie" ? l.serigraphe_id || null : null,
+              photographer_id: photographerId || null,
+              design_state: infographeId ? "wip" : "none",
+              montage_state: montage ? "montage" : null,
+              details: l.details.trim() || null,
+              remarque: l.remarque.trim() || null,
+              attributes: baseAttrs,
+            })
+            .select("*")
+            .single();
+          if (le) throw le;
+          primaryLine = insertedLine;
+
+          if (isExternalDest) {
+            await supabase.from("external_jobs").insert({
+              order_line_id: primaryLine.id,
+              destination: l.technique,
+              sent_date: effectiveDate,
+            });
+          }
+        }
 
         if (l.mockup_file) {
           const safeName = l.mockup_file.name.replace(/\s+/g, "_").replace(/[^a-zA-Z0-9._-]/g, "");
@@ -395,16 +505,8 @@ export default function QuickOrderDrawer({
           }
         }
 
-        if (l.external_to) {
-          await supabase.from("external_jobs").insert({
-            order_line_id: primaryLine.id,
-            destination: l.external_to,
-            sent_date: effectiveDate,
-          });
-        }
-
         let targetLine = primaryLine;
-        if (origin === "impression" && l.technique === "Sérigraphie") {
+        if (!editOrder && origin === "impression" && l.technique === "Sérigraphie") {
           const { data: linkedSer, error: se } = await supabase
             .from("order_lines")
             .insert({
@@ -505,7 +607,9 @@ export default function QuickOrderDrawer({
         <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
           <div>
             <h2 className="text-base font-extrabold text-slate-900">
-              {appendToOrder
+              {editOrder
+                ? `✏️ تعديل طلب: ${editOrder.customerName}`
+                : appendToOrder
                 ? `+ إضافة أصناف للزبون: ${appendToOrder.customerName}`
                 : `+ إدخال طلب زبون (${origin === "serigraphie" ? "Sérigraphie" : "Impression"})`}
             </h2>
@@ -782,23 +886,21 @@ export default function QuickOrderDrawer({
                         className="w-full rounded-xl border border-slate-300 px-2.5 py-2 text-sm font-bold outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-100"
                       />
                     </div>
-                    <div className="sm:col-span-2">
-                      <label className="mb-1 block text-xs font-bold text-slate-600">Déstiner à</label>
+                    <div className={isSer ? "sm:col-span-2" : "sm:col-span-4"}>
+                      <label className="mb-1 block text-xs font-bold text-slate-600">Déstiner à / الوجهة</label>
                       <select
                         value={l.technique}
                         onChange={(e) => setLine(i, { technique: e.target.value })}
-                        className="w-full rounded-xl border border-slate-300 bg-white px-2 py-2 text-xs font-semibold outline-none focus:border-rose-500"
+                        className={`w-full rounded-xl border px-2 py-2 text-xs font-extrabold outline-none focus:border-rose-500 ${getDestinationStyle(l.technique)}`}
                       >
-                        {techOptions.map((t) => (
+                        {mergeUnifiedDestinations(techOptions, envOptions).map((t) => (
                           <option key={t} value={t}>{t}</option>
                         ))}
                       </select>
                     </div>
-                    <div className="sm:col-span-2">
-                      <label className="mb-1 block text-xs font-bold text-slate-600">
-                        {isSer ? "Sérigraphe" : "Envoyer pour"}
-                      </label>
-                      {isSer ? (
+                    {isSer && (
+                      <div className="sm:col-span-2">
+                        <label className="mb-1 block text-xs font-bold text-slate-600">Sérigraphe</label>
                         <select
                           value={l.serigraphe_id}
                           onChange={(e) => setLine(i, { serigraphe_id: e.target.value })}
@@ -807,17 +909,8 @@ export default function QuickOrderDrawer({
                           <option value="">—</option>
                           {serigraphes.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
                         </select>
-                      ) : (
-                        <select
-                          value={l.external_to}
-                          onChange={(e) => setLine(i, { external_to: e.target.value })}
-                          className="w-full rounded-xl border border-slate-300 bg-white px-2 py-2 text-xs outline-none focus:border-rose-500"
-                        >
-                          <option value="">داخلي</option>
-                          {envOptions.map((o) => <option key={o} value={o}>{o}</option>)}
-                        </select>
-                      )}
-                    </div>
+                      </div>
+                    )}
                   </div>
 
                   {/* تفاصيل إضافية + ملاحظة المنتج + صورة Mockup أولية (اختيارية لكل منتج) */}
@@ -947,9 +1040,9 @@ export default function QuickOrderDrawer({
               disabled={saving}
               className="flex-1 rounded-xl bg-rose-600 py-2.5 text-xs font-extrabold text-white shadow hover:bg-rose-700 disabled:opacity-50 sm:text-sm"
             >
-              {saving ? "جارٍ الحفظ…" : appendToOrder ? "إضافة الأصناف للزبون" : "حفظ الطلب وإغلاق"}
+              {saving ? "جارٍ الحفظ…" : editOrder ? "حفظ تعديلات الطلب ✓" : appendToOrder ? "إضافة الأصناف للزبون" : "حفظ الطلب وإغلاق"}
             </button>
-            {!appendToOrder && (
+            {!appendToOrder && !editOrder && (
               <button
                 type="button"
                 disabled={saving}

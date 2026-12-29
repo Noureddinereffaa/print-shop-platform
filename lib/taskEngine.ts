@@ -206,7 +206,14 @@ export async function syncTasksOnLineEtat(
   const now = new Date().toISOString();
   const { line, newEtat } = opts;
 
-  if (newEtat === "en_cours") {
+  if (newEtat === "imprime") {
+    await db
+      .from("tasks")
+      .update({ status: "done", finished_at: now, updated_at: now })
+      .eq("order_line_id", line.id)
+      .eq("type", "print")
+      .in("status", ["open", "started"]);
+  } else if (newEtat === "en_cours") {
     const isSer = line.origin === "serigraphie" || line.technique === "Sérigraphie";
     const qtyTxt = line.qty_detail && line.qty_detail !== "غير محدد" ? line.qty_detail : String(line.quantite ?? "");
     const titleBase = `${opts.customerName ?? ""} — ${line.article_text ?? "صنف"}${qtyTxt ? ` (×${qtyTxt})` : ""}`;
