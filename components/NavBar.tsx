@@ -49,6 +49,11 @@ export default function NavBar() {
 
   useEffect(() => {
     loadUserAndNotifs();
+    const onPageShow = (e: PageTransitionEvent) => {
+      if (e.persisted) window.location.reload();
+    };
+    window.addEventListener("pageshow", onPageShow);
+    return () => window.removeEventListener("pageshow", onPageShow);
   }, [loadUserAndNotifs]);
 
   useEffect(() => {

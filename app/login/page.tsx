@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
 import { AccountGroup, GROUP_LABELS } from "@/lib/permissions";
+import { clearAccountCache } from "@/lib/me";
 
 interface PublicAccount {
   id: string;
@@ -20,7 +20,6 @@ const GROUP_BADGE: Record<AccountGroup, string> = {
 };
 
 export default function LoginPage() {
-  const router = useRouter();
   const [accounts, setAccounts] = useState<PublicAccount[]>([]);
   const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState<PublicAccount | null>(null);
@@ -56,9 +55,11 @@ export default function LoginPage() {
       }
       const nextParam = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("next") : null;
       const target = nextParam && nextParam.startsWith("/") && nextParam !== "/login" ? nextParam : data.redirectTo || "/impression";
-      window.dispatchEvent(new CustomEvent("me-changed"));
-      router.replace(target);
-      router.refresh();
+      clearAccountCache();
+      if (typeof window !== "undefined") {
+        localStorage.removeItem("me_id");
+        window.location.replace(target);
+      }
     } catch {
       setErr("خطأ في الاتصال بالخادم");
     } finally {

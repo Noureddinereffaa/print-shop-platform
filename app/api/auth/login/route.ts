@@ -85,11 +85,14 @@ export async function POST(req: Request) {
     const token = signSessionToken(acc.id);
     const isHttps = req.headers.get("x-forwarded-proto") === "https" || req.url.startsWith("https://");
 
-    const res = NextResponse.json({
-      ok: true,
-      account: sessionAccount,
-      redirectTo: firstAllowedRoute(permissions),
-    });
+    const res = NextResponse.json(
+      {
+        ok: true,
+        account: sessionAccount,
+        redirectTo: firstAllowedRoute(permissions),
+      },
+      { headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } }
+    );
 
     res.cookies.set(SESSION_COOKIE_NAME, token, {
       httpOnly: true,
