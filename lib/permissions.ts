@@ -87,7 +87,7 @@ export const DEFAULT_PERMISSIONS_BY_GROUP: Record<AccountGroup, AccountPermissio
   },
   commercial: {
     view_impression: true,
-    view_serigraphie: false,
+    view_serigraphie: true,
     view_dashboard_summary: true,
     view_dashboard_stock: false,
     view_admin: false,
