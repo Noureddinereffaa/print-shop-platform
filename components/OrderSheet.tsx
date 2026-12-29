@@ -163,12 +163,10 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
             <option value="">كل القنوات</option>
             {channels.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
-          {origin === "impression" && (
-            <select value={fTech} onChange={(e) => setFTech(e.target.value)} className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 outline-none focus:border-rose-400">
-              <option value="">كل التقنيات</option>
-              {techOptions.map((t) => <option key={t} value={t}>{t}</option>)}
-            </select>
-          )}
+          <select value={fTech} onChange={(e) => setFTech(e.target.value)} className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 outline-none focus:border-rose-400">
+            <option value="">كل الوجهات (Déstiner à)</option>
+            {s.unifiedDestinations.map((t) => <option key={t} value={t}>{t}</option>)}
+          </select>
           <select value={fWorker} onChange={(e) => setFWorker(e.target.value)} className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 outline-none focus:border-rose-400">
             <option value="">كل الفريق</option>
             {users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}

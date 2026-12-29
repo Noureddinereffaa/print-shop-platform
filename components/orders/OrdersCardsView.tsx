@@ -7,7 +7,7 @@ export default function OrdersCardsView({ sheet, visibleGroups }: { sheet: Order
     origin,
     accountLabels,
     infographes, serigraphes,
-    canCreate, canChangeEtat, canComplete, canUpload, canModifyOrder,
+    canCreate, canChangeEtat, canComplete, canUpload, canModifyOrder, canChangeOrderEtat, canCompleteThisOrder,
     updateOrderInfographe, toggleOrderMontage, completeWholeOrder,
     updateLineEtat, patchLine, moveQueue,
     setAppendTarget, setEditOrderTarget, setDrawerOpen, setPhotoModal, triggerPhotoUpload, setDetailsTarget,
@@ -64,7 +64,7 @@ export default function OrdersCardsView({ sheet, visibleGroups }: { sheet: Order
                         Montage
                       </button>
                       {!orderClosed ? (
-                        canComplete && (
+                        canCompleteThisOrder(g.order) && (
                           <button
                             onClick={() => completeWholeOrder(g)}
                             className={
@@ -148,7 +148,7 @@ export default function OrdersCardsView({ sheet, visibleGroups }: { sheet: Order
                           )}
                           <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                             <select
-                              disabled={!canChangeEtat}
+                              disabled={!canChangeOrderEtat(g.order)}
                               value={r.etat}
                               onChange={(e) => updateLineEtat(r, e.target.value as Etat)}
                               className={"rounded-full border px-2.5 py-0.5 text-[11px] font-bold disabled:opacity-70 " + ETAT_STYLE[r.etat as Etat]}

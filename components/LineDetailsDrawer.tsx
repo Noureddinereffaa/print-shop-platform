@@ -101,6 +101,10 @@ export default function LineDetailsDrawer({
     : [];
 
   const saveOrderMeta = async () => {
+    if (!canModify) {
+      onToast("لا يمكنك تعديل طلب أدخله مستخدم آخر", "err");
+      return;
+    }
     const { error } = await supabase
       .from("orders")
       .update({

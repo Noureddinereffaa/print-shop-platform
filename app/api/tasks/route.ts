@@ -85,8 +85,22 @@ export async function PATCH(req: Request) {
     if (!id) return NextResponse.json({ error: "id مطلوب" }, { status: 400 });
 
     const db = getServiceSupabase();
-    const { data: cur, error: curErr } = await db.from("tasks").select("*").eq("id", id).maybeSingle();
+    const { data: cur, error: curErr } = await db
+      .from("tasks")
+      .select("*, order:orders!tasks_order_id_fkey(created_by_account_id)")
+      .eq("id", id)
+      .maybeSingle();
     if (curErr || !cur) return NextResponse.json({ error: "المهمة غير موجودة" }, { status: 404 });
+
+    const ownerAccountId = (cur as any).order?.created_by_account_id ?? null;
+    if (
+      me.group_type === "commercial" &&
+      !(me.permissions as any)?.edit_others_orders &&
+      ownerAccountId &&
+      ownerAccountId !== me.id
+    ) {
+      return NextResponse.json({ error: "لا يمكنك تعديل مهمة لطلب أدخله كومرسيال آخر" }, { status: 403 });
+    }
 
     const isAdminOrCommercial = me.group_type === "admin" || me.group_type === "commercial" || me.permissions.edit_orders;
     const isAssignee = Boolean(me.linked_user_id && cur.assignee_id === me.linked_user_id);

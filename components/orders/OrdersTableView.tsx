@@ -9,7 +9,7 @@ export default function OrdersTableView({ sheet, visibleGroups }: { sheet: Order
     origin,
     accountLabels, stockItems, bomCache, envOptions, unifiedDestinations,
     infographes, serigraphes, photographers,
-    canCreate, canChangeEtat, canComplete, canDeleteOrArchive, canUpload, canModifyOrder,
+    canCreate, canChangeEtat, canComplete, canDeleteOrArchive, canUpload, canModifyOrder, canChangeOrderEtat, canCompleteThisOrder,
     updateLineEtat, completeWholeOrder, reopenOrder, updateOrderInfographe, toggleOrderDesignApproved,
     updateOrderPhotographer, updateOrderRemarque, updateLineRemarque, toggleOrderMontage, patchLine, toggleUrgent,
     archiveOrder, moveQueue, pushToUsers, triggerPhotoUpload, notifyToast,
@@ -181,7 +181,7 @@ export default function OrdersTableView({ sheet, visibleGroups }: { sheet: Order
                             </div>
                             <div className="mt-1">
                               {!orderClosed ? (
-                                canComplete && (
+                                canCompleteThisOrder(g.order) && (
                                   <button
                                     onClick={() => completeWholeOrder(g)}
                                     className={
@@ -198,7 +198,7 @@ export default function OrdersTableView({ sheet, visibleGroups }: { sheet: Order
                               ) : (
                                 <div className="flex items-center justify-between gap-1 rounded-lg bg-emerald-50 px-1.5 py-0.5 text-[9px] font-bold text-emerald-700">
                                   <span>مكتمل ✓</span>
-                                  {canComplete && (
+                                  {canCompleteThisOrder(g.order) && (
                                     <button onClick={() => reopenOrder(g)} className="text-slate-400 hover:text-rose-600" title="إعادة فتح">
                                       ↺
                                     </button>
@@ -486,7 +486,7 @@ export default function OrdersTableView({ sheet, visibleGroups }: { sheet: Order
                         {/* Etat (لكل منتج على حدة — مع خانة تم الطباعة قبل En cours) */}
                         <td className="px-1 py-1.5 align-top">
                           <select
-                            disabled={!canChangeEtat}
+                            disabled={!canChangeOrderEtat(g.order)}
                             value={r.etat}
                             onChange={(e) => updateLineEtat(r, e.target.value as Etat)}
                             className={"w-full rounded-full border px-1.5 py-0.5 text-[10px] font-bold outline-none disabled:opacity-70 " + ETAT_STYLE[r.etat as Etat]}

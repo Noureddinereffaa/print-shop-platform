@@ -273,12 +273,23 @@ export function useOrderSheet(origin: "impression" | "serigraphie") {
   const canOverrideStock = !perms ? me?.role === "manager" : Boolean(perms.override_stock);
   const allowedChannelIds: string[] | null = me?.allowed_channel_ids ?? null;
 
+  const isCommercial = me?.account?.group_type === "commercial";
   const canModifyOrder = (order: any) => {
     if (canEditOthers) return true;
     if (!canEdit) return false;
     const ownerAccId = order?.created_by_account_id ?? null;
     if (!ownerAccId) return true;
     return ownerAccId === me?.account?.id;
+  };
+  const canChangeOrderEtat = (order: any) => {
+    if (!canChangeEtat) return false;
+    if (isCommercial && !canModifyOrder(order)) return false;
+    return true;
+  };
+  const canCompleteThisOrder = (order: any) => {
+    if (!canComplete) return false;
+    if (isCommercial && !canModifyOrder(order)) return false;
+    return true;
   };
 
   const filtered = useMemo(() => {
@@ -442,6 +453,10 @@ export function useOrderSheet(origin: "impression" | "serigraphie") {
   // تحديث حالة منتج واحد فقط مع بقائه ظاهراً ضمن طلبات الزبون حتى إتمام الطلب كاملاً
   const updateLineEtat = async (line: any, newEtat: Etat) => {
     if (line.etat === newEtat) return;
+    if (!canChangeOrderEtat(line.orders)) {
+      notifyToast("لا يمكنك تغيير حالة طلب أدخله كومرسيال آخر", "err");
+      return;
+    }
     const stockRes = await syncStockForOrderLine(line, newEtat);
     if (!stockRes.ok) {
       notifyToast(stockRes.warning ?? "رصيد المخزون غير كافٍ", "err");
@@ -484,6 +499,10 @@ export function useOrderSheet(origin: "impression" | "serigraphie") {
 
   // إتمام طلب الزبون كاملاً (إغلاق الطلب بعد انتهاء كافة أصنافه)
   const completeWholeOrder = async (group: (typeof groupedOrders)[number]) => {
+    if (!canCompleteThisOrder(group.order)) {
+      notifyToast("لا يمكنك إتمام طلب أدخله كومرسيال آخر", "err");
+      return;
+    }
     for (const line of group.lines) {
       if (line.etat === "annule" || line.etat === "finie") continue;
       const res = await syncStockForOrderLine(line, "finie");
@@ -543,6 +562,10 @@ export function useOrderSheet(origin: "impression" | "serigraphie") {
   };
 
   const reopenOrder = async (group: (typeof groupedOrders)[number]) => {
+    if (!canCompleteThisOrder(group.order)) {
+      notifyToast("لا يمكنك إعادة فتح طلب أدخله كومرسيال آخر", "err");
+      return;
+    }
     const { error } = await supabase.from("orders").update({ etat: "en_cours" }).eq("id", group.orderId);
     if (!error) {
       setRows((prev) => prev.map((x) => (x.order_id === group.orderId ? { ...x, orders: { ...x.orders, etat: "en_cours" } } : x)));
@@ -791,7 +814,7 @@ export function useOrderSheet(origin: "impression" | "serigraphie") {
     myOpenOrderCount,
     // صلاحيات
     canViewPage, canCreate, canEdit, canEditOthers, canChangeEtat, canComplete,
-    canDeleteOrArchive, canUpload, canExport, canOverrideStock, canModifyOrder,
+    canDeleteOrArchive, canUpload, canExport, canOverrideStock, canModifyOrder, canChangeOrderEtat, canCompleteThisOrder,
     // نوافذ ومودالات
     drawerOpen, setDrawerOpen, appendTarget, setAppendTarget, editOrderTarget, setEditOrderTarget, detailsTarget, setDetailsTarget,
     photoModal, setPhotoModal,
