@@ -154,7 +154,7 @@ export default function OrdersCardsView({ sheet, visibleGroups }: { sheet: Order
                               className={"rounded-full border px-2.5 py-0.5 text-[11px] font-bold disabled:opacity-70 " + ETAT_STYLE[r.etat as Etat]}
                             >
                               <option value="en_attente">En attente</option>
-                              <option value="imprime">تم الطباعة</option>
+                              <option value="imprime">Imprimé</option>
                               <option value="en_cours">En cours</option>
                               <option value="finie">Finie</option>
                               <option value="annule">Annulé</option>

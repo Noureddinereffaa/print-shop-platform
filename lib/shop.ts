@@ -18,7 +18,7 @@ export function fmtDateTime(iso: string | null | undefined): string {
 
 export const ETAT_LABEL: Record<Etat, string> = {
   en_attente: "En attente",
-  imprime: "تم الطباعة",
+  imprime: "Imprimé",
   en_cours: "En cours",
   finie: "Finie",
   annule: "Annulé",

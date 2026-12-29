@@ -220,7 +220,7 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
             {[
               { v: "", l: `الكل (${fmtNum(stats.clients)} زبون • ${fmtNum(stats.total)} صنف)`, cls: "bg-slate-900 text-white shadow-sm", off: "bg-slate-100 text-slate-700" },
               { v: "en_attente", l: `En attente (${stats.attente})`, cls: "bg-slate-700 text-white shadow-sm", off: "bg-slate-100 text-slate-600" },
-              { v: "imprime", l: `تم الطباعة (${stats.imprime})`, cls: "bg-indigo-600 text-white shadow-sm", off: "bg-indigo-100 text-indigo-800" },
+              { v: "imprime", l: `Imprimé (${stats.imprime})`, cls: "bg-indigo-600 text-white shadow-sm", off: "bg-indigo-100 text-indigo-800" },
               { v: "en_cours", l: `En cours (${stats.cours})`, cls: "bg-amber-500 text-white shadow-sm", off: "bg-amber-100 text-amber-800" },
               { v: "finie", l: `Finie (${stats.finie})`, cls: "bg-emerald-600 text-white shadow-sm", off: "bg-emerald-100 text-emerald-800" },
               { v: "annule", l: `Annulé (${stats.annule})`, cls: "bg-rose-600 text-white shadow-sm", off: "bg-rose-100 text-rose-700" },

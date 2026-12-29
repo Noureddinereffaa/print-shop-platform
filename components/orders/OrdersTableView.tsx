@@ -492,7 +492,7 @@ export default function OrdersTableView({ sheet, visibleGroups }: { sheet: Order
                             className={"w-full rounded-full border px-1.5 py-0.5 text-[10px] font-bold outline-none disabled:opacity-70 " + ETAT_STYLE[r.etat as Etat]}
                           >
                             <option value="en_attente">En attente</option>
-                            <option value="imprime">تم الطباعة</option>
+                            <option value="imprime">Imprimé</option>
                             <option value="en_cours">En cours</option>
                             <option value="finie">Finie</option>
                             <option value="annule">Annulé</option>
