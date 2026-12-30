@@ -24,7 +24,10 @@ export async function GET() {
     .order("sort_order", { ascending: true });
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-  return NextResponse.json({ accounts: data ?? [] });
+  return NextResponse.json(
+    { accounts: data ?? [] },
+    { headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } }
+  );
 }
 
 export async function PATCH(req: Request) {
@@ -33,14 +36,16 @@ export async function PATCH(req: Request) {
 
   try {
     const body = await req.json();
-    const { id, label, group_type, permissions, allowed_channel_ids, linked_user_id, active, new_pin } = body;
+    const { id, label, group_type, permissions, allowed_channel_ids, linked_user_id, active, unlock } = body;
+    const rawNewPin = body.new_pin !== undefined ? body.new_pin : body.pin;
     if (!id) return NextResponse.json({ error: "id مطلوب" }, { status: 400 });
 
     const patch: any = { updated_at: new Date().toISOString() };
     if (typeof label === "string" && label.trim()) patch.label = label.trim();
     if (group_type && ["admin", "commercial", "serigraphe", "other"].includes(group_type)) patch.group_type = group_type;
     if (permissions && typeof permissions === "object") patch.permissions = permissions;
-    if (Array.isArray(allowed_channel_ids)) patch.allowed_channel_ids = allowed_channel_ids;
+    if (allowed_channel_ids === null) patch.allowed_channel_ids = [];
+    else if (Array.isArray(allowed_channel_ids)) patch.allowed_channel_ids = allowed_channel_ids;
     if (linked_user_id !== undefined) patch.linked_user_id = linked_user_id || null;
     if (typeof active === "boolean") {
       // منع تعطيل حساب الأدمن نفسه عن طريق الخطأ
@@ -50,8 +55,13 @@ export async function PATCH(req: Request) {
       patch.active = active;
     }
 
-    if (new_pin !== undefined && String(new_pin).trim() !== "") {
-      const cleanPin = String(new_pin).trim();
+    if (unlock === true) {
+      patch.failed_attempts = 0;
+      patch.locked_until = null;
+    }
+
+    if (rawNewPin !== undefined && String(rawNewPin).trim() !== "") {
+      const cleanPin = String(rawNewPin).trim();
       if (!/^\d{4}(\d{2})?$/.test(cleanPin)) {
         return NextResponse.json({ error: "رمز PIN يجب أن يكون 4 أو 6 أرقام بالضبط" }, { status: 400 });
       }

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import {
   AccountGroup,
   AccountPermissions,
+  DEFAULT_PERMISSIONS_BY_GROUP,
   GROUP_BADGE,
   GROUP_LABEL,
   PERMISSION_META,
@@ -79,9 +80,10 @@ export default function AccountsPanel({
         body: JSON.stringify({
           id: editing.id,
           label: editing.label,
-          pin: newPin.trim() || undefined,
+          group_type: editing.group_type,
+          new_pin: newPin.trim() || undefined,
           permissions: editing.permissions,
-          allowed_channel_ids: editing.allowed_channel_ids,
+          allowed_channel_ids: editing.allowed_channel_ids ?? [],
           linked_user_id: editing.linked_user_id || null,
           active: editing.active,
         }),
@@ -215,7 +217,8 @@ export default function AccountsPanel({
                 <div className="flex flex-wrap gap-1.5">
                   <button
                     onClick={() => {
-                      setEditing({ ...acc, permissions: { ...acc.permissions } });
+                      const defaults = DEFAULT_PERMISSIONS_BY_GROUP[acc.group_type as AccountGroup] ?? DEFAULT_PERMISSIONS_BY_GROUP.other;
+                      setEditing({ ...acc, permissions: { ...defaults, ...(acc.permissions ?? {}) } });
                       setNewPin("");
                     }}
                     className="flex-1 rounded-xl bg-slate-900 py-2 text-xs font-extrabold text-white hover:bg-slate-800"

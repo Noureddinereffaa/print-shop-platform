@@ -8,6 +8,7 @@ export interface AccountPermissions {
   view_admin: boolean;
   create_orders: boolean;
   edit_orders: boolean;
+  edit_others_orders: boolean;
   change_etat: boolean;
   complete_order: boolean;
   delete_or_archive: boolean;
@@ -55,6 +56,7 @@ export const PERMISSION_META: { key: keyof AccountPermissions; label: string; se
   { key: "view_admin", label: "دخول الإدارة والحسابات", section: "pages" },
   { key: "create_orders", label: "إنشاء طلبات وأصناف", section: "actions" },
   { key: "edit_orders", label: "تعديل الطلبات والملاحظات", section: "actions" },
+  { key: "edit_others_orders", label: "تعديل طلبات الآخرين", section: "actions" },
   { key: "change_etat", label: "تغيير حالة المنتج (Etat)", section: "actions" },
   { key: "complete_order", label: "إتمام الطلب كاملاً / إعادة فتح", section: "actions" },
   { key: "delete_or_archive", label: "حذف صنف أو أرشفة طلب", section: "actions" },
@@ -76,6 +78,7 @@ export const DEFAULT_PERMISSIONS_BY_GROUP: Record<AccountGroup, AccountPermissio
     view_admin: true,
     create_orders: true,
     edit_orders: true,
+    edit_others_orders: true,
     change_etat: true,
     complete_order: true,
     delete_or_archive: true,
@@ -93,6 +96,7 @@ export const DEFAULT_PERMISSIONS_BY_GROUP: Record<AccountGroup, AccountPermissio
     view_admin: false,
     create_orders: true,
     edit_orders: true,
+    edit_others_orders: false,
     change_etat: true,
     complete_order: true,
     delete_or_archive: false,
@@ -110,6 +114,7 @@ export const DEFAULT_PERMISSIONS_BY_GROUP: Record<AccountGroup, AccountPermissio
     view_admin: false,
     create_orders: false,
     edit_orders: false,
+    edit_others_orders: false,
     change_etat: true,
     complete_order: true,
     delete_or_archive: false,
@@ -127,6 +132,7 @@ export const DEFAULT_PERMISSIONS_BY_GROUP: Record<AccountGroup, AccountPermissio
     view_admin: false,
     create_orders: false,
     edit_orders: true,
+    edit_others_orders: false,
     change_etat: true,
     complete_order: false,
     delete_or_archive: false,
