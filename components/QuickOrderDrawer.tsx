@@ -893,7 +893,7 @@ export default function QuickOrderDrawer({
                         className="w-full rounded-xl border border-slate-300 px-2.5 py-2 text-sm font-bold outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-100"
                       />
                     </div>
-                    <div className={isSer ? "sm:col-span-2" : "sm:col-span-4"}>
+                    <div className="sm:col-span-4">
                       <label className="mb-1 block text-xs font-bold text-slate-600">Déstiner à / الوجهة</label>
                       <select
                         value={l.technique}
@@ -905,36 +905,15 @@ export default function QuickOrderDrawer({
                         ))}
                       </select>
                     </div>
-                    {isSer && (
-                      <div className="sm:col-span-2">
-                        <label className="mb-1 block text-xs font-bold text-slate-600">Sérigraphe</label>
-                        <select
-                          value={l.serigraphe_id}
-                          onChange={(e) => setLine(i, { serigraphe_id: e.target.value })}
-                          className="w-full rounded-xl border border-slate-300 bg-white px-2 py-2 text-xs outline-none focus:border-rose-500"
-                        >
-                          <option value="">—</option>
-                          {serigraphes.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
-                        </select>
-                      </div>
-                    )}
                   </div>
 
-                  {/* تفاصيل إضافية + ملاحظة المنتج + صورة Mockup أولية (اختيارية لكل منتج) */}
+                  {/* تفاصيل إضافية واحدة للمنتج + صورة Mockup أولية (اختيارية) */}
                   <div className="grid items-center gap-2 rounded-lg bg-slate-50/80 p-2 sm:grid-cols-12">
-                    <div className="sm:col-span-5">
+                    <div className="sm:col-span-9">
                       <input
                         value={l.details}
                         onChange={(e) => setLine(i, { details: e.target.value })}
-                        placeholder="تفاصيل المنتج (مقاس، تشطيب، وجهين...)"
-                        className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px]"
-                      />
-                    </div>
-                    <div className="sm:col-span-4">
-                      <input
-                        value={l.remarque}
-                        onChange={(e) => setLine(i, { remarque: e.target.value })}
-                        placeholder="ملاحظة خاصة بهذا المنتج..."
+                        placeholder="تفاصيل المنتج (مقاس، تشطيب، وجهين، ملاحظة...)"
                         className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px]"
                       />
                     </div>

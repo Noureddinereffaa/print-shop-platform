@@ -7,7 +7,7 @@ export default function OrdersCardsView({ sheet, visibleGroups }: { sheet: Order
     origin,
     accountLabels,
     infographes, serigraphes,
-    canCreate, canChangeEtat, canComplete, canUpload, canModifyOrder, canChangeOrderEtat, canCompleteThisOrder,
+    canCreate, canChangeEtat, canComplete, canUpload, canModifyOrder, canChangeOrderEtat, canCompleteThisOrder, canPickSerigraphe,
     updateOrderInfographe, toggleOrderMontage, completeWholeOrder,
     updateLineEtat, patchLine, moveQueue,
     setAppendTarget, setEditOrderTarget, setDrawerOpen, setPhotoModal, triggerPhotoUpload,
@@ -140,13 +140,17 @@ export default function OrdersCardsView({ sheet, visibleGroups }: { sheet: Order
                               <span className={`rounded-full border px-2 py-0.5 text-[10px] font-extrabold ${getDestinationStyle(r.technique)}`}>
                                 {r.technique}
                               </span>
-                              <div className="text-xs font-bold text-slate-800">{r.article_text}</div>
+                              <div className="text-xs font-bold text-slate-800">
+                                <span>{r.article_text}</span>
+                                {r.details && (
+                                  <span className="mr-1.5 inline-block rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-600">
+                                    {r.details}
+                                  </span>
+                                )}
+                              </div>
                             </div>
                             <span className="shrink-0 rounded-lg bg-slate-900 px-2 py-0.5 text-[11px] font-bold text-white">× {r.qty_detail === "غير محدد" ? "—" : (r.qty_detail ?? fmtNum(r.quantite))}</span>
                           </div>
-                          {r.remarque && (
-                            <div className="mt-1 text-[10px] font-semibold text-indigo-700">ملاحظة الصنف: {r.remarque}</div>
-                          )}
                           <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                             <select
                               disabled={!canChangeOrderEtat(g.order)}
@@ -165,7 +169,7 @@ export default function OrdersCardsView({ sheet, visibleGroups }: { sheet: Order
                                 <button onClick={() => moveQueue(r.id, -1)} className="rounded border border-slate-200 bg-white px-2 py-0.5 text-xs">▲</button>
                                 <button onClick={() => moveQueue(r.id, 1)} className="rounded border border-slate-200 bg-white px-2 py-0.5 text-xs">▼</button>
                                 <select
-                                  disabled={!editableOrder}
+                                  disabled={!canPickSerigraphe(g.order)}
                                   value={r.serigraphe_id ?? ""}
                                   onChange={(e) => patchLine(r.id, { serigraphe_id: e.target.value || null })}
                                   className="rounded-lg border border-slate-200 bg-white px-2 py-0.5 text-[11px] disabled:opacity-60"

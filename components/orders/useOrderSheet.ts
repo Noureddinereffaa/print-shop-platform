@@ -122,6 +122,7 @@ export function useOrderSheet(origin: "impression" | "serigraphie") {
         .eq("orders.archived", false)
         .in("orders.etat", ["en_attente", "imprime", "en_cours"])
         .order("sort_order", { ascending: true })
+        .order("created_at", { ascending: false })
         .order("id", { ascending: true })
         .limit(600);
       combined = data ?? [];
@@ -164,9 +165,9 @@ export function useOrderSheet(origin: "impression" | "serigraphie") {
     }
 
     combined.sort((a, b) => {
-      if (origin === "serigraphie" && (a.sort_order || b.sort_order)) {
-        const sa = a.sort_order || 999999;
-        const sb = b.sort_order || 999999;
+      if (origin === "serigraphie") {
+        const sa = Number(a.sort_order ?? 0);
+        const sb = Number(b.sort_order ?? 0);
         if (sa !== sb) return sa - sb;
       }
       const da = a.orders?.date ?? "";
@@ -289,6 +290,10 @@ export function useOrderSheet(origin: "impression" | "serigraphie") {
     if (!canComplete) return false;
     if (isCommercial && !canModifyOrder(order)) return false;
     return true;
+  };
+  const canPickSerigraphe = (order: any) => {
+    if (isAdminAccount || me?.account?.group_type === "serigraphe" || me?.role === "serigraphe") return true;
+    return canModifyOrder(order);
   };
 
   const filtered = useMemo(() => {
@@ -813,7 +818,7 @@ export function useOrderSheet(origin: "impression" | "serigraphie") {
     myOpenOrderCount,
     // صلاحيات
     canViewPage, canCreate, canEdit, canEditOthers, canChangeEtat, canComplete,
-    canDeleteOrArchive, canUpload, canExport, canOverrideStock, canModifyOrder, canChangeOrderEtat, canCompleteThisOrder,
+    canDeleteOrArchive, canUpload, canExport, canOverrideStock, canModifyOrder, canChangeOrderEtat, canCompleteThisOrder, canPickSerigraphe,
     // نوافذ ومودالات
     drawerOpen, setDrawerOpen, appendTarget, setAppendTarget, editOrderTarget, setEditOrderTarget,
     photoModal, setPhotoModal,

@@ -9,14 +9,13 @@ export default function OrdersTableView({ sheet, visibleGroups }: { sheet: Order
     origin,
     accountLabels, stockItems, bomCache, envOptions, unifiedDestinations,
     infographes, serigraphes, photographers,
-    canCreate, canChangeEtat, canComplete, canDeleteOrArchive, canUpload, canModifyOrder, canChangeOrderEtat, canCompleteThisOrder,
+    canCreate, canChangeEtat, canComplete, canDeleteOrArchive, canUpload, canModifyOrder, canChangeOrderEtat, canCompleteThisOrder, canPickSerigraphe,
     updateLineEtat, completeWholeOrder, reopenOrder, updateOrderInfographe, toggleOrderDesignApproved,
-    updateOrderPhotographer, updateOrderRemarque, updateLineRemarque, toggleOrderMontage, patchLine, toggleUrgent,
+    updateOrderPhotographer, updateOrderRemarque, toggleOrderMontage, patchLine, toggleUrgent,
     archiveOrder, moveQueue, pushToUsers, triggerPhotoUpload, notifyToast,
     editArtId, setEditArtId, editArtVal, setEditArtVal,
     editQtyId, setEditQtyId, editQtyVal, setEditQtyVal,
     editRemOrderId, setEditRemOrderId, editRemVal, setEditRemVal,
-    editRemLineId, setEditRemLineId, editRemLineVal, setEditRemLineVal,
     setPhotoModal, setAppendTarget, setEditOrderTarget, setDrawerOpen,
   } = sheet;
 
@@ -342,53 +341,15 @@ export default function OrdersTableView({ sheet, visibleGroups }: { sheet: Order
                                   className={"break-words text-[11px] font-semibold leading-snug text-slate-900 " + (editableOrder ? "cursor-pointer hover:text-rose-600 " : "") + (r.etat === "annule" ? "line-through" : "")}
                                   title={editableOrder ? "اضغط لتعديل اسم الصنف" : "عرض فقط"}
                                 >
-                                  {r.article_text}
+                                  <span>{r.article_text}</span>
+                                  {r.details && (
+                                    <span className="mr-1.5 inline-block rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-600">
+                                      {r.details}
+                                    </span>
+                                  )}
                                 </div>
                               )}
                             </div>
-                          </div>
-                          {r.details && (
-                            <div className="mt-0.5 break-words text-[10px] text-slate-500">
-                              <span className="font-bold text-slate-600">تفاصيل:</span> {r.details}
-                            </div>
-                          )}
-                          {/* ملاحظة خاصة بهذا المنتج قابلة للتعديل المباشر */}
-                          <div className="mt-0.5">
-                            {editRemLineId === r.id && editableOrder ? (
-                              <input
-                                autoFocus
-                                value={editRemLineVal}
-                                onChange={(e) => setEditRemLineVal(e.target.value)}
-                                onBlur={async () => {
-                                  await updateLineRemarque(r.id, editRemLineVal);
-                                  setEditRemLineId(null);
-                                }}
-                                onKeyDown={async (e) => {
-                                  if (e.key === "Enter") {
-                                    await updateLineRemarque(r.id, editRemLineVal);
-                                    setEditRemLineId(null);
-                                  }
-                                }}
-                                placeholder="ملاحظة خاصة بهذا الصنف..."
-                                className="w-full rounded border border-indigo-400 px-1.5 py-0.5 text-[10px]"
-                              />
-                            ) : (
-                              <button
-                                type="button"
-                                disabled={!editableOrder}
-                                onClick={() => {
-                                  setEditRemLineId(r.id);
-                                  setEditRemLineVal(r.remarque ?? "");
-                                }}
-                                className="text-right text-[10px] text-indigo-700 hover:underline disabled:no-underline"
-                              >
-                                {r.remarque ? (
-                                  <span><b className="text-indigo-800">ملاحظة الصنف:</b> {r.remarque}</span>
-                                ) : editableOrder ? (
-                                  <span className="text-slate-300 hover:text-indigo-600">+ ملاحظة للصنف</span>
-                                ) : null}
-                              </button>
-                            )}
                           </div>
                           {bomReqs.length > 0 ? (
                             <div className="mt-1 flex flex-wrap gap-1">
@@ -458,11 +419,11 @@ export default function OrdersTableView({ sheet, visibleGroups }: { sheet: Order
                           )}
                         </td>
 
-                        {/* Sérigraphe (Sérigraphie only) */}
+                        {/* Sérigraphe (Sérigraphie only — يختاره فريق السيريغرافي مباشرة من الجدول) */}
                         {origin === "serigraphie" && (
                           <td className="px-1 py-1.5 align-top">
                             <select
-                              disabled={!editableOrder}
+                              disabled={!canPickSerigraphe(g.order)}
                               value={r.serigraphe_id ?? ""}
                               onChange={async (e) => {
                                 const uid = e.target.value || null;
