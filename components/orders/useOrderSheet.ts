@@ -63,7 +63,6 @@ export function useOrderSheet(origin: "impression" | "serigraphie") {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [appendTarget, setAppendTarget] = useState<AppendOrderTarget | null>(null);
   const [editOrderTarget, setEditOrderTarget] = useState<EditOrderTarget | null>(null);
-  const [detailsTarget, setDetailsTarget] = useState<{ order: any; line: any; allOrderLines: any[] } | null>(null);
   const [bomCache, setBomCache] = useState<BomCatalogCache | null>(null);
   const [photoModal, setPhotoModal] = useState<any | null>(null);
   const [editRemOrderId, setEditRemOrderId] = useState<string | null>(null);
@@ -273,13 +272,13 @@ export function useOrderSheet(origin: "impression" | "serigraphie") {
   const canOverrideStock = !perms ? me?.role === "manager" : Boolean(perms.override_stock);
   const allowedChannelIds: string[] | null = me?.allowed_channel_ids ?? null;
 
+  const isAdminAccount = Boolean(me?.is_admin || me?.account?.group_type === "admin" || canEditOthers);
   const isCommercial = me?.account?.group_type === "commercial";
   const canModifyOrder = (order: any) => {
-    if (canEditOthers) return true;
+    if (isAdminAccount) return true;
     if (!canEdit) return false;
     const ownerAccId = order?.created_by_account_id ?? null;
-    if (!ownerAccId) return true;
-    return ownerAccId === me?.account?.id;
+    return Boolean(ownerAccId && me?.account?.id && ownerAccId === me.account.id);
   };
   const canChangeOrderEtat = (order: any) => {
     if (!canChangeEtat) return false;
@@ -816,7 +815,7 @@ export function useOrderSheet(origin: "impression" | "serigraphie") {
     canViewPage, canCreate, canEdit, canEditOthers, canChangeEtat, canComplete,
     canDeleteOrArchive, canUpload, canExport, canOverrideStock, canModifyOrder, canChangeOrderEtat, canCompleteThisOrder,
     // نوافذ ومودالات
-    drawerOpen, setDrawerOpen, appendTarget, setAppendTarget, editOrderTarget, setEditOrderTarget, detailsTarget, setDetailsTarget,
+    drawerOpen, setDrawerOpen, appendTarget, setAppendTarget, editOrderTarget, setEditOrderTarget,
     photoModal, setPhotoModal,
     // محررات سريعة
     editRemOrderId, setEditRemOrderId, editRemVal, setEditRemVal,

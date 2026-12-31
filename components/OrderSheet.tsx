@@ -1,6 +1,5 @@
 "use client";
 import QuickOrderDrawer from "@/components/QuickOrderDrawer";
-import LineDetailsDrawer from "@/components/LineDetailsDrawer";
 import PhotoModal from "@/components/orders/PhotoModal";
 import TableView from "@/components/orders/OrdersTableView";
 import CardsView from "@/components/orders/OrdersCardsView";
@@ -21,7 +20,7 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
     showSepInput, setShowSepInput, newSepText, setNewSepText, addSeparator,
     month, setMonth, setLimitShow, limitShow, pageSize, setPageSize, sortBy, setSortBy,
     stats, carriedCount, myOpenOrderCount, loading, filtered, groupedOrders,
-    drawerOpen, setDrawerOpen, appendTarget, setAppendTarget, editOrderTarget, setEditOrderTarget, detailsTarget, setDetailsTarget,
+    drawerOpen, setDrawerOpen, appendTarget, setAppendTarget, editOrderTarget, setEditOrderTarget,
     photoModal, setPhotoModal, loadRows, loadMeta, notifyToast,
     stockItems, bomCache, exportCsv,
   } = s;
@@ -358,20 +357,6 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
           loadMeta();
           notifyToast("تم حفظ الطلب بنجاح ✓");
         }}
-      />
-
-      <LineDetailsDrawer
-        target={detailsTarget}
-        me={me}
-        channels={channels}
-        stockItems={stockItems}
-        bomCache={bomCache}
-        onClose={() => setDetailsTarget(null)}
-        onChanged={() => {
-          loadRows(true);
-          loadMeta();
-        }}
-        onToast={notifyToast}
       />
       </>
       )}

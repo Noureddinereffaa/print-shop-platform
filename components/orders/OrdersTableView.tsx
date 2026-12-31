@@ -17,7 +17,7 @@ export default function OrdersTableView({ sheet, visibleGroups }: { sheet: Order
     editQtyId, setEditQtyId, editQtyVal, setEditQtyVal,
     editRemOrderId, setEditRemOrderId, editRemVal, setEditRemVal,
     editRemLineId, setEditRemLineId, editRemLineVal, setEditRemLineVal,
-    setPhotoModal, setDetailsTarget, setAppendTarget, setEditOrderTarget, setDrawerOpen,
+    setPhotoModal, setAppendTarget, setEditOrderTarget, setDrawerOpen,
   } = sheet;
 
   return (
@@ -138,9 +138,9 @@ export default function OrdersTableView({ sheet, visibleGroups }: { sheet: Order
                         {isFirst && (
                           <td rowSpan={span} className={`border-l border-slate-200 px-1.5 py-1.5 align-top ${zebra}`}>
                             <div className="break-words text-[11px] font-extrabold leading-snug text-slate-900">{g.order?.customers?.name}</div>
-                            {!editableOrder && ownerLabel && (
+                            {!editableOrder && (
                               <div className="mt-0.5 inline-flex items-center gap-1 rounded bg-slate-100 px-1.5 py-0.5 text-[9px] font-bold text-slate-500">
-                                🔒 {ownerLabel}
+                                🔒 {ownerLabel ?? "للقراءة فقط"}
                               </div>
                             )}
                             <div className="mt-1 flex flex-wrap items-center gap-1">
@@ -297,6 +297,7 @@ export default function OrdersTableView({ sheet, visibleGroups }: { sheet: Order
                                   setAppendTarget(null);
                                   setEditOrderTarget({
                                     orderId: g.orderId,
+                                    createdByAccountId: g.order?.created_by_account_id ?? null,
                                     channelId: g.order?.channel_id ?? "",
                                     customerId: g.order?.customer_id ?? null,
                                     customerName: g.order?.customers?.name ?? "",
@@ -575,13 +576,6 @@ export default function OrdersTableView({ sheet, visibleGroups }: { sheet: Order
                                 +
                               </button>
                             )}
-                            <button
-                              onClick={() => setDetailsTarget({ order: g.order, line: r, allOrderLines: g.lines })}
-                              className="shrink-0 rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-bold text-slate-600 hover:border-slate-900 hover:bg-slate-900 hover:text-white"
-                              title="تفاصيل وسجل وتعديل متقدم"
-                            >
-                              ⓘ
-                            </button>
                           </div>
                         </td>
                       </tr>

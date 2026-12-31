@@ -10,7 +10,7 @@ export default function OrdersCardsView({ sheet, visibleGroups }: { sheet: Order
     canCreate, canChangeEtat, canComplete, canUpload, canModifyOrder, canChangeOrderEtat, canCompleteThisOrder,
     updateOrderInfographe, toggleOrderMontage, completeWholeOrder,
     updateLineEtat, patchLine, moveQueue,
-    setAppendTarget, setEditOrderTarget, setDrawerOpen, setPhotoModal, triggerPhotoUpload, setDetailsTarget,
+    setAppendTarget, setEditOrderTarget, setDrawerOpen, setPhotoModal, triggerPhotoUpload,
   } = sheet;
 
   return (
@@ -35,8 +35,8 @@ export default function OrdersCardsView({ sheet, visibleGroups }: { sheet: Order
                           {ch?.name}
                         </span>
                         <span className="text-xs font-extrabold text-slate-900">{g.order?.customers?.name}</span>
-                        {!editableOrder && ownerLabel && (
-                          <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[9px] font-bold text-slate-500">🔒 {ownerLabel}</span>
+                        {!editableOrder && (
+                          <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[9px] font-bold text-slate-500">🔒 {ownerLabel ?? "للقراءة فقط"}</span>
                         )}
                         <span className="rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-bold text-slate-700">{g.etatSummary.doneCount}/{g.etatSummary.totalCount} منتهي</span>
                         {isUrgent && <span className="rounded bg-red-600 px-1.5 py-0.5 text-[9px] font-bold text-white">Urgent</span>}
@@ -106,6 +106,7 @@ export default function OrdersCardsView({ sheet, visibleGroups }: { sheet: Order
                             setAppendTarget(null);
                             setEditOrderTarget({
                               orderId: g.orderId,
+                              createdByAccountId: g.order?.created_by_account_id ?? null,
                               channelId: g.order?.channel_id ?? "",
                               customerId: g.order?.customer_id ?? null,
                               customerName: g.order?.customers?.name ?? "",
@@ -184,12 +185,6 @@ export default function OrdersCardsView({ sheet, visibleGroups }: { sheet: Order
                                 + مرفق
                               </button>
                             )}
-                            <button
-                              onClick={() => setDetailsTarget({ order: g.order, line: r, allOrderLines: g.lines })}
-                              className="rounded-lg border border-slate-200 bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-700"
-                            >
-                              ⓘ تفاصيل
-                            </button>
                           </div>
                         </div>
                       );

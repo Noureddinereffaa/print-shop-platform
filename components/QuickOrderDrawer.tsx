@@ -43,6 +43,7 @@ export interface AppendOrderTarget {
 
 export interface EditOrderTarget {
   orderId: string;
+  createdByAccountId?: string | null;
   channelId: string;
   customerId: string | null;
   customerName: string;
@@ -321,6 +322,12 @@ export default function QuickOrderDrawer({
 
       let targetOrderId = editOrder?.orderId ?? appendToOrder?.orderId ?? "";
       if (editOrder) {
+        const isAdminOrEditOthers = Boolean(
+          me?.is_admin || me?.account?.group_type === "admin" || me?.permissions?.edit_others_orders
+        );
+        if (!isAdminOrEditOthers && (!editOrder.createdByAccountId || editOrder.createdByAccountId !== me?.account?.id)) {
+          throw new Error("لا يمكنك تعديل طلب أدخله مستخدم آخر");
+        }
         const cid = await resolveCustomerId();
         const { error: oe } = await supabase
           .from("orders")
