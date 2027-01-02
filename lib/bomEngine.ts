@@ -197,7 +197,7 @@ export async function syncAllStockForLineEtat({
   const wasDeducted = Boolean(attrs.stock_deducted);
   const warnings: string[] = [];
 
-  if ((newEtat === "en_cours" || newEtat === "finie") && !wasDeducted) {
+  if ((newEtat === "imprime" || newEtat === "en_cours" || newEtat === "finie") && !wasDeducted) {
     // التحقق من توفر جميع الخامات قبل الخصم
     const lacking = requirements.filter((r) => r.on_hand < r.need);
     if (lacking.length > 0 && !isManager) {

@@ -513,7 +513,7 @@ export function useOrderSheet(origin: "impression" | "serigraphie") {
       return;
     }
     if (stockRes.warning) notifyToast(stockRes.warning, "err");
-    if (newEtat === "en_cours" || newEtat === "annule" || newEtat === "finie") loadMeta();
+    if (newEtat === "imprime" || newEtat === "en_cours" || newEtat === "annule" || newEtat === "finie") loadMeta();
 
     const { error } = await supabase.from("order_lines").update({ etat: newEtat }).eq("id", line.id);
     if (error) {
@@ -539,7 +539,17 @@ export function useOrderSheet(origin: "impression" | "serigraphie") {
     }
     setRows((prev) =>
       prev.map((x) => {
-        if (x.id === line.id) return { ...x, etat: newEtat, orders: { ...x.orders, etat: nextOrderEtat ?? x.orders?.etat } };
+        if (x.id === line.id) {
+          const nextAttrs = { ...(x.attributes ?? {}) };
+          if (newEtat === "imprime" || newEtat === "en_cours" || newEtat === "finie") {
+            nextAttrs.stock_deducted = true;
+            nextAttrs.stock_reserved = false;
+          } else if (newEtat === "annule") {
+            nextAttrs.stock_deducted = false;
+            nextAttrs.stock_reserved = false;
+          }
+          return { ...x, etat: newEtat, attributes: nextAttrs, orders: { ...x.orders, etat: nextOrderEtat ?? x.orders?.etat } };
+        }
         if (x.order_id === line.order_id && nextOrderEtat) return { ...x, orders: { ...x.orders, etat: nextOrderEtat } };
         return x;
       })

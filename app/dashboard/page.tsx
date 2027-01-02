@@ -87,7 +87,7 @@ export default function DashboardPage() {
       supabase.from("users").select("*").order("name"),
       supabase.from("channels").select("*").order("name"),
       loadStockWithBalances(),
-      supabase.from("stock_moves").select("*, stock_items(name, unit), users(name)").order("created_at", { ascending: false }).limit(40),
+      supabase.from("stock_moves").select("*, stock_items(name, unit), users(name)").order("created_at", { ascending: false }).limit(250),
       supabase.from("external_jobs").select("*, order_lines(id, article_text, quantite, etat, orders(order_no, date, customers(name)))").is("return_date", null).order("sent_date", { ascending: false }).limit(30),
       supabase.from("order_lines").select("id, article_text, quantite, etat, origin, photographer_id, orders(date, customers(name)), assets(id)").eq("etat", "finie").not("photographer_id", "is", null).order("created_at", { ascending: false }).limit(60),
       supabase.from("products").select("id, name, category, default_technique, unit, attributes_json").order("name").limit(300),
@@ -112,7 +112,7 @@ export default function DashboardPage() {
     for (let from = 0; from < 15000; from += pageSize) {
       let q = supabase
         .from("order_lines")
-        .select("id, order_id, article_text, quantite, defective_qty, defective_reason, technique, etat, origin, infographe_id, serigraphe_id, photographer_id, orders!inner(id, date, priority, archived, channel_id, created_by_account_id, customers(name), channels(name, color))")
+        .select("id, order_id, article_text, quantite, defective_qty, defective_reason, technique, attributes, etat, origin, infographe_id, serigraphe_id, photographer_id, orders!inner(id, date, priority, archived, channel_id, created_by_account_id, customers(name), channels(name, color))")
         .eq("orders.archived", false)
         .range(from, from + pageSize - 1);
       if (month !== "all") {
@@ -326,7 +326,32 @@ export default function DashboardPage() {
       }
     }
     return Array.from(countMap.values()).sort((a, b) => b.count - a.count);
-  }, [lines, users]);
+  }, [filteredLines, users]);
+
+  const stockBomSummary = useMemo(() => {
+    const totalOnHand = stock.reduce((a, s) => a + Number(s.on_hand ?? 0), 0);
+    const totalReserved = stock.reduce((a, s) => a + Number(s.reserved ?? 0), 0);
+    const deductedLines = filteredLines.filter((l) => Boolean(l.attributes?.stock_deducted)).length;
+    const finishedCount = filteredLines.filter((l) => l.etat === "finie").length;
+
+    const consumedByItem = new Map<string, number>();
+    let totalConsumed = 0;
+    for (const m of moves) {
+      if (m.direction === "out" && m.order_line_id) {
+        const q = Number(m.qty ?? 0);
+        totalConsumed += q;
+        consumedByItem.set(m.item_id, (consumedByItem.get(m.item_id) ?? 0) + q);
+      }
+    }
+
+    const topItems = stock
+      .map((s) => ({ ...s, consumed: consumedByItem.get(s.id) ?? 0 }))
+      .filter((s) => s.consumed > 0 || s.reserved > 0 || s.available <= s.min_qty)
+      .sort((a, b) => b.consumed - a.consumed || b.reserved - a.reserved || a.available - b.available)
+      .slice(0, 12);
+
+    return { totalOnHand, totalReserved, deductedLines, finishedCount, totalConsumed, topItems };
+  }, [stock, moves, filteredLines]);
 
   const lowStock = useMemo(() => stock.filter((s) => s.available <= s.min_qty), [stock]);
   const warnStock = useMemo(() => stock.filter((s) => s.available > s.min_qty && s.available <= s.min_qty * 1.5), [stock]);
@@ -611,6 +636,84 @@ export default function DashboardPage() {
                 <div className="mt-0.5 text-xs font-bold opacity-80">{k.l}</div>
               </div>
             ))}
+          </div>
+
+          {/* ربط الملخص بالمخزون ووصفات الاستهلاك BOM */}
+          <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div className="text-sm font-extrabold text-slate-900">📦 ترابط المخزون واستهلاك الوصفات (BOM)</div>
+                <div className="text-[11px] text-slate-500">
+                  متابعة المخزون المتاح، الكميات المحجوزة للطلبات المفتوحة، وما تم خصمه فعلياً عند الإنتاج والإنهاء
+                </div>
+              </div>
+              {canStock && (
+                <button
+                  type="button"
+                  onClick={() => setTab("stock")}
+                  className="rounded-xl bg-slate-900 px-3 py-1.5 text-xs font-bold text-white hover:bg-slate-800"
+                >
+                  فتح صفحة المخزون كاملة ←
+                </button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                <div className="text-lg font-black tabular-nums text-slate-900">{fmtNum(stock.length)} صنف</div>
+                <div className="text-[11px] font-bold text-slate-500">المتاح الفعلي: {fmtNum(stockBomSummary.totalOnHand)}</div>
+              </div>
+              <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3">
+                <div className="text-lg font-black tabular-nums text-amber-800">{fmtNum(stockBomSummary.totalReserved)}</div>
+                <div className="text-[11px] font-bold text-amber-700">محجوز حالياً للطلبات المفتوحة</div>
+              </div>
+              <div className="rounded-xl border border-indigo-200 bg-indigo-50/70 p-3">
+                <div className="text-lg font-black tabular-nums text-indigo-800">{fmtNum(stockBomSummary.totalConsumed)}</div>
+                <div className="text-[11px] font-bold text-indigo-700">مخصوم فعلياً للإنتاج (BOM/أكياس)</div>
+              </div>
+              <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3">
+                <div className="text-lg font-black tabular-nums text-emerald-800">
+                  {fmtNum(stockBomSummary.deductedLines)} / {fmtNum(stockBomSummary.finishedCount)}
+                </div>
+                <div className="text-[11px] font-bold text-emerald-700">أصناف مخصومة من المخزون</div>
+              </div>
+            </div>
+
+            {stockBomSummary.topItems.length > 0 && (
+              <div className="overflow-x-auto rounded-xl border border-slate-200">
+                <table className="w-full text-right text-xs">
+                  <thead>
+                    <tr className="border-b border-slate-200 bg-slate-900 text-[11px] text-white">
+                      <th className="px-3 py-2">الخامة / الكيس</th>
+                      <th className="px-3 py-2">المتاح</th>
+                      <th className="px-3 py-2">المحجوز</th>
+                      <th className="px-3 py-2">الصافي</th>
+                      <th className="px-3 py-2">المخصوم للإنتاج</th>
+                      <th className="px-3 py-2">الحالة</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {stockBomSummary.topItems.map((s) => {
+                      const isLow = s.available <= s.min_qty;
+                      return (
+                        <tr key={s.id} className={isLow ? "bg-red-50/50" : ""}>
+                          <td className="px-3 py-1.5 font-bold text-slate-800">{s.name}</td>
+                          <td className="px-3 py-1.5 font-mono">{fmtNum(s.on_hand)} {s.unit}</td>
+                          <td className="px-3 py-1.5 font-mono text-amber-700">{fmtNum(s.reserved)}</td>
+                          <td className="px-3 py-1.5 font-mono font-bold text-slate-900">{fmtNum(s.available)}</td>
+                          <td className="px-3 py-1.5 font-mono font-bold text-indigo-700">{fmtNum(s.consumed)}</td>
+                          <td className="px-3 py-1.5">
+                            <span className={"rounded-full px-2 py-0.5 text-[10px] font-bold " + (isLow ? "bg-red-100 text-red-700" : "bg-emerald-100 text-emerald-700")}>
+                              {isLow ? "نقص تحت الحد" : "متوفر"}
+                            </span>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
 
           <div className="grid gap-4 lg:grid-cols-2">
