@@ -54,6 +54,9 @@ export function useOrderSheet(origin: "impression" | "serigraphie") {
   const [fWorker, setFWorker] = useState("");
   const [fTech, setFTech] = useState("");
   const [fEtat, setFEtat] = useState("");
+  const [datePreset, setDatePreset] = useState<"all" | "today" | "yesterday" | "this_week" | "last_7" | "last_30" | "custom">("all");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
   const [sortBy, setSortBy] = useState<"newest" | "oldest" | "urgent" | "client">("newest");
   const [pageSize, setPageSize] = useState<number>(50);
   const [onlyMine, setOnlyMine] = useState(false);
@@ -297,6 +300,44 @@ export function useOrderSheet(origin: "impression" | "serigraphie") {
     return canModifyOrder(order);
   };
 
+  const { effectiveFrom, effectiveTo } = useMemo(() => {
+    const fmt = (d: Date) => {
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, "0");
+      const day = String(d.getDate()).padStart(2, "0");
+      return `${y}-${m}-${day}`;
+    };
+    const now = new Date();
+    const today = fmt(now);
+    if (datePreset === "today") return { effectiveFrom: today, effectiveTo: today };
+    if (datePreset === "yesterday") {
+      const y = new Date(now);
+      y.setDate(y.getDate() - 1);
+      const ys = fmt(y);
+      return { effectiveFrom: ys, effectiveTo: ys };
+    }
+    if (datePreset === "this_week") {
+      const start = new Date(now);
+      const diffToSat = (start.getDay() + 1) % 7;
+      start.setDate(start.getDate() - diffToSat);
+      return { effectiveFrom: fmt(start), effectiveTo: today };
+    }
+    if (datePreset === "last_7") {
+      const s = new Date(now);
+      s.setDate(s.getDate() - 6);
+      return { effectiveFrom: fmt(s), effectiveTo: today };
+    }
+    if (datePreset === "last_30") {
+      const s = new Date(now);
+      s.setDate(s.getDate() - 29);
+      return { effectiveFrom: fmt(s), effectiveTo: today };
+    }
+    if (datePreset === "custom") {
+      return { effectiveFrom: dateFrom || "", effectiveTo: dateTo || "" };
+    }
+    return { effectiveFrom: "", effectiveTo: "" };
+  }, [datePreset, dateFrom, dateTo]);
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     const todayStr = new Date().toISOString().slice(0, 10);
@@ -305,6 +346,8 @@ export function useOrderSheet(origin: "impression" | "serigraphie") {
       if (fChannel && r.orders?.channel_id !== fChannel) return false;
       if (fTech && r.technique !== fTech) return false;
       if (fEtat && r.etat !== fEtat) return false;
+      if (effectiveFrom && (r.orders?.date ?? "") < effectiveFrom) return false;
+      if (effectiveTo && (r.orders?.date ?? "") > effectiveTo) return false;
       if (fWorker && ![r.infographe_id, r.serigraphe_id, r.photographer_id].includes(fWorker)) return false;
       if (onlyMine && me?.id) {
         if (![r.infographe_id, r.serigraphe_id, r.photographer_id, r.orders?.commercial_id].includes(me.id)) return false;
@@ -319,7 +362,7 @@ export function useOrderSheet(origin: "impression" | "serigraphie") {
       }
       return true;
     });
-  }, [rows, allowedChannelIds, fChannel, fTech, fEtat, fWorker, onlyMine, onlyUrgent, search, me?.id]);
+  }, [rows, allowedChannelIds, fChannel, fTech, fEtat, effectiveFrom, effectiveTo, fWorker, onlyMine, onlyUrgent, search, me?.id]);
 
   const groupedOrders = useMemo(() => {
     const groups: {
@@ -815,6 +858,7 @@ export function useOrderSheet(origin: "impression" | "serigraphie") {
     limitShow, setLimitShow, pageSize, setPageSize, sortBy, setSortBy,
     // فلاتر
     search, setSearch, fChannel, setFChannel, fWorker, setFWorker, fTech, setFTech, fEtat, setFEtat,
+    datePreset, setDatePreset, dateFrom, setDateFrom, dateTo, setDateTo, effectiveFrom, effectiveTo,
     onlyMine, setOnlyMine, onlyUrgent, setOnlyUrgent,
     myOpenOrderCount,
     // صلاحيات

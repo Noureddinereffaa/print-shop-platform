@@ -15,6 +15,7 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
   const {
     me, channels, users, techOptions, toast, fileRef, handlePhotoFile,
     search, setSearch, fChannel, setFChannel, fTech, setFTech, fWorker, setFWorker, fEtat, setFEtat,
+    datePreset, setDatePreset, dateFrom, setDateFrom, dateTo, setDateTo, effectiveFrom, effectiveTo,
     onlyMine, setOnlyMine, onlyUrgent, setOnlyUrgent,
     canViewPage, canExport, canCreate,
     showSepInput, setShowSepInput, newSepText, setNewSepText, addSeparator,
@@ -171,6 +172,27 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
             {users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
           </select>
           <select
+            value={datePreset}
+            onChange={(e) => {
+              const v = e.target.value as any;
+              setDatePreset(v);
+              if (v !== "all" && v !== "today" && month !== "all" && month !== "active") {
+                setMonth("all");
+                setLimitShow(100);
+              }
+            }}
+            className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 outline-none focus:border-rose-400"
+            title="تصفية حسب اليوم أو الأسبوع أو فترة مخصصة"
+          >
+            <option value="all">📅 كل التواريخ</option>
+            <option value="today">اليوم</option>
+            <option value="yesterday">أمس</option>
+            <option value="this_week">هذا الأسبوع</option>
+            <option value="last_7">آخر 7 أيام</option>
+            <option value="last_30">آخر 30 يوماً</option>
+            <option value="custom">فترة مخصصة (من / إلى)</option>
+          </select>
+          <select
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value as any)}
             className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 outline-none focus:border-rose-400"
@@ -211,6 +233,46 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
           </button>
         </div>
 
+        {/* شريط اختيار الفترة الزمنية المخصصة (عند تحديد فترة مخصصة أو نشطة) */}
+        {(datePreset === "custom" || effectiveFrom || effectiveTo) && (
+          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-indigo-100 bg-indigo-50/50 px-3 py-1.5 text-[11px]">
+            <span className="font-bold text-indigo-800">📅 النطاق الزمني:</span>
+            {datePreset === "custom" ? (
+              <>
+                <label className="flex items-center gap-1 font-semibold text-slate-600">
+                  <span>من:</span>
+                  <input
+                    type="date"
+                    value={dateFrom}
+                    onChange={(e) => setDateFrom(e.target.value)}
+                    className="rounded-lg border border-slate-200 bg-white px-2 py-0.5 text-xs font-bold text-slate-800"
+                  />
+                </label>
+                <label className="flex items-center gap-1 font-semibold text-slate-600">
+                  <span>إلى:</span>
+                  <input
+                    type="date"
+                    value={dateTo}
+                    onChange={(e) => setDateTo(e.target.value)}
+                    className="rounded-lg border border-slate-200 bg-white px-2 py-0.5 text-xs font-bold text-slate-800"
+                  />
+                </label>
+              </>
+            ) : (
+              <span className="font-mono font-bold text-indigo-900">
+                {effectiveFrom} ← {effectiveTo}
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={() => { setDatePreset("all"); setDateFrom(""); setDateTo(""); }}
+              className="mr-auto rounded-lg bg-white px-2 py-0.5 font-bold text-rose-600 hover:bg-rose-50"
+            >
+              إلغاء التاريخ ✕
+            </button>
+          </div>
+        )}
+
         {/* شريط التصفية السريع بالحالة بنقرة واحدة */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2 text-[11px]">
           <div className="flex flex-wrap items-center gap-1.5">
@@ -237,9 +299,9 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
               </span>
             )}
           </div>
-          {(fChannel || fTech || fWorker || fEtat || onlyMine || onlyUrgent || search) && (
+          {(fChannel || fTech || fWorker || fEtat || datePreset !== "all" || onlyMine || onlyUrgent || search) && (
             <button
-              onClick={() => { setSearch(""); setFChannel(""); setFTech(""); setFWorker(""); setFEtat(""); setOnlyMine(false); setOnlyUrgent(false); }}
+              onClick={() => { setSearch(""); setFChannel(""); setFTech(""); setFWorker(""); setFEtat(""); setDatePreset("all"); setDateFrom(""); setDateTo(""); setOnlyMine(false); setOnlyUrgent(false); }}
               className="rounded-lg bg-rose-50 px-2.5 py-1 font-bold text-rose-600 transition hover:bg-rose-100"
             >
               مسح الفلاتر ✕
@@ -280,15 +342,15 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
       ) : filtered.length === 0 ? (
         <div className="rounded-2xl border-2 border-dashed border-slate-200 bg-white py-14 text-center">
           <div className="text-sm font-bold text-slate-600">
-            {(fChannel || fTech || fWorker || fEtat || onlyMine || onlyUrgent || search)
+            {(fChannel || fTech || fWorker || fEtat || datePreset !== "all" || onlyMine || onlyUrgent || search)
               ? "لا توجد طلبات مطابقة للفلاتر المحددة"
               : `لا توجد طلبات مسجلة في ${monthLabel(month)}`}
           </div>
           <div className="mt-2 flex items-center justify-center gap-2">
-            {(fChannel || fTech || fWorker || fEtat || onlyMine || onlyUrgent || search) ? (
+            {(fChannel || fTech || fWorker || fEtat || datePreset !== "all" || onlyMine || onlyUrgent || search) ? (
               <button
                 type="button"
-                onClick={() => { setSearch(""); setFChannel(""); setFTech(""); setFWorker(""); setFEtat(""); setOnlyMine(false); setOnlyUrgent(false); }}
+                onClick={() => { setSearch(""); setFChannel(""); setFTech(""); setFWorker(""); setFEtat(""); setDatePreset("all"); setDateFrom(""); setDateTo(""); setOnlyMine(false); setOnlyUrgent(false); }}
                 className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100"
               >
                 مسح جميع الفلاتر
