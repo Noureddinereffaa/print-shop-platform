@@ -126,7 +126,7 @@ export default function DashboardPage() {
     for (let from = 0; from < 15000; from += pageSize) {
       let q = supabase
         .from("order_lines")
-        .select("id, order_id, article_text, details, qty_detail, quantite, defective_qty, defective_reason, etat_worker_name, etat_history, technique, attributes, etat, origin, infographe_id, serigraphe_id, photographer_id, orders!inner(id, order_no, date, due_date, notes, priority, archived, channel_id, created_by_account_id, customers(name), channels(name, color))")
+        .select("id, order_id, product_id, article_text, details, qty_detail, quantite, defective_qty, defective_reason, etat_worker_name, etat_history, technique, attributes, etat, origin, infographe_id, serigraphe_id, photographer_id, orders!inner(id, order_no, date, due_date, notes, priority, archived, channel_id, created_by_account_id, customers(name), channels(name, color))")
         .eq("orders.archived", false)
         .range(from, from + pageSize - 1);
       if (month !== "all") {
@@ -240,34 +240,69 @@ export default function DashboardPage() {
     });
   }, [lines, fChannel, fTech, fEtat, fOrigin, fAccount, effectiveFrom, effectiveTo, dashSearch]);
 
+  const canSeeCosts = Boolean(me?.is_admin || me?.role === "manager" || me?.permissions?.see_costs);
+
   const stats = useMemo(() => {
     const orderIds = new Set<string>();
+    const activeDates = new Set<string>();
+    const prodCostMap = new Map<string, number>();
+    for (const p of products) {
+      const c = Number(p.attributes_json?.sous_traitant_cost ?? 0);
+      if (c > 0) prodCostMap.set(p.id, c);
+    }
+
     let totalQty = 0;
     let defectiveTotal = 0;
     let defectiveCount = 0;
     let activeNonCancelled = 0;
+    let estimatedCostDzd = 0;
+    let defectiveCostDzd = 0;
+    let pricedLinesCount = 0;
+
     for (const l of filteredLines) {
       if (l.order_id) orderIds.add(l.order_id);
-      if (l.etat !== "annule") {
-        totalQty += Number(l.quantite ?? 0);
-        activeNonCancelled++;
-      }
+      if (l.orders?.date) activeDates.add(l.orders.date);
+      const q = Number(l.quantite ?? 0);
       const dq = Number(l.defective_qty ?? 0);
+      const unitCost = l.product_id ? prodCostMap.get(l.product_id) ?? 0 : 0;
+
+      if (l.etat !== "annule") {
+        totalQty += q;
+        activeNonCancelled++;
+        if (unitCost > 0) {
+          estimatedCostDzd += q * unitCost;
+          pricedLinesCount++;
+        }
+      }
       if (dq > 0) {
         defectiveTotal += dq;
         defectiveCount++;
+        if (unitCost > 0) defectiveCostDzd += dq * unitCost;
       }
     }
     const finie = filteredLines.filter((l) => l.etat === "finie").length;
     const completionPct = activeNonCancelled > 0 ? Math.round((finie / activeNonCancelled) * 100) : 0;
     const defectivePct = totalQty > 0 ? Number(((defectiveTotal / totalQty) * 100).toFixed(1)) : 0;
+    const qualityPct = totalQty > 0 ? Number(Math.max(0, 100 - defectivePct).toFixed(1)) : 100;
+    const goodQty = Math.max(0, totalQty - defectiveTotal);
+    const activeDays = activeDates.size;
+    const avgOrdersPerDay = activeDays > 0 ? Number((orderIds.size / activeDays).toFixed(1)) : 0;
+    const avgQtyPerOrder = orderIds.size > 0 ? Math.round(totalQty / orderIds.size) : 0;
 
     return {
       ordersCount: orderIds.size,
       linesCount: filteredLines.length,
       totalQty,
+      goodQty,
       completionPct,
+      qualityPct,
       defectivePct,
+      avgQtyPerOrder,
+      avgOrdersPerDay,
+      activeDays,
+      estimatedCostDzd: Math.round(estimatedCostDzd),
+      defectiveCostDzd: Math.round(defectiveCostDzd),
+      pricedLinesCount,
       attente: filteredLines.filter((l) => l.etat === "en_attente").length,
       imprime: filteredLines.filter((l) => l.etat === "imprime").length,
       cours: filteredLines.filter((l) => l.etat === "en_cours").length,
@@ -277,7 +312,7 @@ export default function DashboardPage() {
       defectiveTotal,
       defectiveCount,
     };
-  }, [filteredLines]);
+  }, [filteredLines, products]);
 
   const defectiveList = useMemo(
     () =>
@@ -304,9 +339,67 @@ export default function DashboardPage() {
       byAcc.set(aid, cur);
     }
     return Array.from(byAcc.values())
-      .map((x) => ({ ...x, ordersCount: x.orders.size }))
+      .map((x) => {
+        const active = x.finie + x.open;
+        return {
+          ...x,
+          ordersCount: x.orders.size,
+          completionPct: active > 0 ? Math.round((x.finie / active) * 100) : 0,
+        };
+      })
       .sort((a, b) => b.ordersCount - a.ordersCount);
   }, [filteredLines, accountsList]);
+
+  const workerStats = useMemo(() => {
+    const uMap = new Map(users.map((u) => [u.id, u]));
+    const byName = new Map<string, { name: string; role: string; total: number; finie: number; open: number; stageTransitions: number }>();
+    const ensure = (name: string, role: string) => {
+      const cur = byName.get(name) ?? { name, role, total: 0, finie: 0, open: 0, stageTransitions: 0 };
+      byName.set(name, cur);
+      return cur;
+    };
+    for (const l of filteredLines) {
+      for (const uid of [l.infographe_id, l.serigraphe_id, l.photographer_id]) {
+        if (!uid) continue;
+        const u = uMap.get(uid);
+        if (!u) continue;
+        const cur = ensure(u.name, u.role);
+        cur.total++;
+        if (l.etat === "finie") cur.finie++;
+        else if (l.etat !== "annule") cur.open++;
+      }
+      if (Array.isArray(l.etat_history)) {
+        for (const h of l.etat_history) {
+          if (!h?.worker) continue;
+          const u = users.find((x) => x.name === h.worker);
+          const cur = ensure(String(h.worker), u?.role ?? "عامل");
+          cur.stageTransitions++;
+        }
+      }
+    }
+    return Array.from(byName.values())
+      .map((w) => {
+        const active = w.finie + w.open;
+        return { ...w, completionPct: active > 0 ? Math.round((w.finie / active) * 100) : 0 };
+      })
+      .sort((a, b) => b.stageTransitions + b.total - (a.stageTransitions + a.total));
+  }, [filteredLines, users]);
+
+  const dailyChart = useMemo(() => {
+    const m = new Map<string, { orders: Set<string>; qty: number }>();
+    for (const l of filteredLines) {
+      const d = l.orders?.date;
+      if (!d || l.etat === "annule") continue;
+      const cur = m.get(d) ?? { orders: new Set<string>(), qty: 0 };
+      if (l.order_id) cur.orders.add(l.order_id);
+      cur.qty += Number(l.quantite ?? 0);
+      m.set(d, cur);
+    }
+    return Array.from(m.entries())
+      .sort((a, b) => a[0].localeCompare(b[0]))
+      .slice(-20)
+      .map(([date, v]) => ({ date: date.slice(5), الطلبات: v.orders.size, القطع: v.qty }));
+  }, [filteredLines]);
 
   const channelChart = useMemo(() => {
     const m = new Map<string, number>();
@@ -364,6 +457,24 @@ export default function DashboardPage() {
     });
   }, [moves, effectiveFrom, effectiveTo, month]);
 
+  const stockPeriodStats = useMemo(() => {
+    let inTotal = 0;
+    let outTotal = 0;
+    let adjustPlus = 0;
+    let adjustMinus = 0;
+    for (const m of movesInPeriod) {
+      const q = Number(m.qty ?? 0);
+      if (m.direction === "in") inTotal += q;
+      else if (m.direction === "out") outTotal += q;
+      else if (m.direction === "adjust") {
+        if (String(m.reason ?? "").startsWith("ADJUST_MINUS")) adjustMinus += q;
+        else if (!String(m.reason ?? "").startsWith("RESERVE")) adjustPlus += q;
+      }
+    }
+    const netChange = inTotal + adjustPlus - outTotal - adjustMinus;
+    return { inTotal, outTotal, adjustPlus, adjustMinus, netChange, movesCount: movesInPeriod.length };
+  }, [movesInPeriod]);
+
   const reportPayload = useMemo(() => {
     const periodLabel =
       effectiveFrom || effectiveTo
@@ -372,8 +483,12 @@ export default function DashboardPage() {
     return {
       periodLabel,
       generatedBy: me?.account?.label ?? me?.name ?? "المدير",
+      canSeeCosts,
       stats,
+      stockPeriodStats,
       commercialStats,
+      workerStats,
+      dailyChart,
       channelChart,
       techChart,
       workerLoad,
@@ -387,8 +502,9 @@ export default function DashboardPage() {
       effectiveTo,
     };
   }, [
-    effectiveFrom, effectiveTo, month, me, stats, commercialStats, channelChart, techChart,
-    workerLoad, defectiveList, movesInPeriod, stock, filteredLines, users, accountsList,
+    effectiveFrom, effectiveTo, month, me, canSeeCosts, stats, stockPeriodStats, commercialStats,
+    workerStats, dailyChart, channelChart, techChart, workerLoad, defectiveList, movesInPeriod,
+    stock, filteredLines, users, accountsList,
   ]);
 
   const stockBomSummary = useMemo(() => {
@@ -676,28 +792,48 @@ export default function DashboardPage() {
             )}
           </div>
 
-          {/* المؤشرات التنفيذية للمدير */}
-          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-5">
+          {/* المؤشرات التنفيذية والحسابات الشاملة للمدير */}
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
             <div className="rounded-2xl border border-slate-200 bg-slate-900 p-3.5 text-white shadow-sm">
               <div className="text-2xl font-black tabular-nums">{loading ? "…" : fmtNum(stats.ordersCount)}</div>
               <div className="mt-0.5 text-xs font-bold text-slate-300">إجمالي الطلبات (الزبائن)</div>
+              <div className="mt-1 text-[10px] text-slate-400">معدل {stats.avgOrdersPerDay} طلب/يوم ({stats.activeDays} أيام)</div>
             </div>
             <div className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm">
               <div className="text-2xl font-black tabular-nums text-slate-900">{loading ? "…" : fmtNum(stats.linesCount)}</div>
-              <div className="mt-0.5 text-xs font-bold text-slate-500">إجمالي الأصناف (المنتجات)</div>
+              <div className="mt-0.5 text-xs font-bold text-slate-500">إجمالي الأصناف</div>
+              <div className="mt-1 text-[10px] text-slate-400">متوسط {fmtNum(stats.avgQtyPerOrder)} قطعة/طلب</div>
             </div>
             <div className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm">
               <div className="text-2xl font-black tabular-nums text-slate-900">{loading ? "…" : fmtNum(stats.totalQty)}</div>
               <div className="mt-0.5 text-xs font-bold text-slate-500">إجمالي القطع المطلوبة</div>
+              <div className="mt-1 text-[10px] font-semibold text-emerald-700">سليمة: {fmtNum(stats.goodQty)}</div>
             </div>
             <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-3.5 shadow-sm">
               <div className="text-2xl font-black tabular-nums text-emerald-800">{loading ? "…" : `${stats.completionPct}%`}</div>
               <div className="mt-0.5 text-xs font-bold text-emerald-700">نسبة الإنجاز (Finie)</div>
+              <div className="mt-1 text-[10px] text-emerald-700">{fmtNum(stats.finie)} صنف منتهي</div>
             </div>
             <div className="rounded-2xl border border-orange-200 bg-orange-50 p-3.5 shadow-sm">
-              <div className="text-2xl font-black tabular-nums text-orange-800">{loading ? "…" : `${stats.defectivePct}%`}</div>
-              <div className="mt-0.5 text-xs font-bold text-orange-700">نسبة التالف من القطع</div>
+              <div className="text-2xl font-black tabular-nums text-orange-800">{loading ? "…" : `${stats.qualityPct}%`}</div>
+              <div className="mt-0.5 text-xs font-bold text-orange-700">معدل الجودة</div>
+              <div className="mt-1 text-[10px] text-orange-700">التالف: {fmtNum(stats.defectiveTotal)} ({stats.defectivePct}%)</div>
             </div>
+            {canSeeCosts ? (
+              <div className="rounded-2xl border border-indigo-200 bg-indigo-50 p-3.5 shadow-sm">
+                <div className="text-xl font-black tabular-nums text-indigo-900">{loading ? "…" : `${fmtNum(stats.estimatedCostDzd)} دج`}</div>
+                <div className="mt-0.5 text-xs font-bold text-indigo-800">التكلفة التقديرية</div>
+                <div className="mt-1 text-[10px] text-indigo-700">
+                  {stats.pricedLinesCount} صنف مسعّر • خسارة تالف: {fmtNum(stats.defectiveCostDzd)} دج
+                </div>
+              </div>
+            ) : (
+              <div className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm">
+                <div className="text-2xl font-black tabular-nums text-slate-900">{loading ? "…" : fmtNum(stockPeriodStats.movesCount)}</div>
+                <div className="mt-0.5 text-xs font-bold text-slate-500">حركات المخزون بالفترة</div>
+                <div className="mt-1 text-[10px] text-slate-400">صرف: {fmtNum(stockPeriodStats.outTotal)}</div>
+              </div>
+            )}
           </div>
 
           <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-7">
@@ -823,6 +959,52 @@ export default function DashboardPage() {
                     <Bar dataKey="الطلبات" fill="#0f172a" radius={[6, 6, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
+              </div>
+            </div>
+          </div>
+
+          <div className="grid gap-4 lg:grid-cols-2">
+            {/* النشاط اليومي */}
+            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+              <div className="mb-3 text-sm font-extrabold text-slate-800">📈 النشاط اليومي (عدد الطلبات خلال الفترة)</div>
+              {dailyChart.length === 0 ? (
+                <div className="py-16 text-center text-xs text-slate-400">لا توجد بيانات يومية في هذه الفترة</div>
+              ) : (
+                <div dir="ltr">
+                  <ResponsiveContainer width="100%" height={220}>
+                    <BarChart data={dailyChart} margin={{ top: 8, right: 12, left: 12, bottom: 4 }}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                      <XAxis dataKey="date" tick={{ fontSize: 10 }} />
+                      <YAxis width={40} tick={{ fontSize: 10 }} />
+                      <Tooltip />
+                      <Bar dataKey="الطلبات" fill="#4f46e5" radius={[6, 6, 0, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              )}
+            </div>
+
+            {/* أداء الطاقم وتغييرات المراحل */}
+            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+              <div className="mb-2.5 flex items-center justify-between">
+                <span className="text-sm font-extrabold text-slate-800">👷 أداء الطاقم وتغييرات Etat ({workerStats.length})</span>
+                <span className="text-[11px] font-semibold text-slate-400">مرتب حسب النشاط الفعلي</span>
+              </div>
+              <div className="max-h-56 space-y-1.5 overflow-y-auto">
+                {workerStats.length === 0 && <div className="text-xs text-slate-400">لا توجد بيانات طاقم في هذه الفترة</div>}
+                {workerStats.map((w) => (
+                  <div key={w.name} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-100 bg-slate-50 px-3 py-2 text-xs">
+                    <div>
+                      <span className="font-extrabold text-slate-800">{w.name}</span>
+                      <span className="mr-1.5 text-[10px] text-slate-400">({w.role})</span>
+                    </div>
+                    <div className="flex items-center gap-1 text-[10px] font-bold">
+                      <span className="rounded bg-indigo-100 px-1.5 py-0.5 text-indigo-800">تغييرات Etat: {w.stageTransitions}</span>
+                      <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-emerald-800">منتهي: {w.finie} ({w.completionPct}%)</span>
+                      <span className="rounded bg-amber-100 px-1.5 py-0.5 text-amber-800">مفتوح: {w.open}</span>
+                    </div>
+                  </div>
+                ))}
               </div>
             </div>
           </div>
