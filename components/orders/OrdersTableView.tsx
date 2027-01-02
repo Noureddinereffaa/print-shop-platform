@@ -36,7 +36,6 @@ export default function OrdersTableView({ sheet, visibleGroups }: { sheet: Order
                   <th className="w-[58px] px-1 py-2 text-center">Qté</th>
                   {origin === "serigraphie" && <th className="w-[82px] px-1 py-2">Sérigraphe</th>}
                   <th className="w-[96px] px-1 py-2">Etat</th>
-                  <th className="w-[140px] px-1.5 py-2">Remarque</th>
                   <th className="w-[112px] px-1.5 py-2">Photo</th>
                 </tr>
               </thead>
@@ -137,14 +136,50 @@ export default function OrdersTableView({ sheet, visibleGroups }: { sheet: Order
                         {isFirst && (
                           <td rowSpan={span} className={`border-l border-slate-200 px-1.5 py-1.5 align-top ${zebra}`}>
                             <div className="break-words text-[11px] font-extrabold leading-snug text-slate-900">{g.order?.customers?.name}</div>
-                            {g.remarqueText && (
-                              <div
-                                className="mt-0.5 break-words rounded-md border border-amber-200 bg-amber-50/80 px-1.5 py-0.5 text-[10px] font-semibold leading-snug text-amber-900"
-                                title="Remarque عامة للزبون"
+                            <div className="mt-0.5 flex flex-wrap items-center gap-1">
+                              <button
+                                disabled={!editableOrder}
+                                onClick={() => toggleOrderMontage(g)}
+                                className={"shrink-0 rounded px-1 py-0.5 text-[9px] font-bold disabled:opacity-60 " + (g.hasMontage ? "bg-red-600 text-white" : "bg-slate-100 text-slate-400 hover:text-red-600")}
+                                title="تبديل حالة Montage للطلب"
                               >
-                                📝 {g.remarqueText}
-                              </div>
-                            )}
+                                Montage
+                              </button>
+                              {editRemOrderId === g.orderId && editableOrder ? (
+                                <input
+                                  autoFocus
+                                  value={editRemVal}
+                                  onChange={(e) => setEditRemVal(e.target.value)}
+                                  onBlur={async () => {
+                                    await updateOrderRemarque(g, editRemVal);
+                                    setEditRemOrderId(null);
+                                  }}
+                                  onKeyDown={async (e) => {
+                                    if (e.key === "Enter") {
+                                      await updateOrderRemarque(g, editRemVal);
+                                      setEditRemOrderId(null);
+                                    }
+                                  }}
+                                  placeholder="ملاحظة عامة..."
+                                  className="min-w-0 flex-1 rounded border border-rose-400 px-1 py-0.5 text-[10px]"
+                                />
+                              ) : (
+                                <button
+                                  type="button"
+                                  disabled={!editableOrder}
+                                  onClick={() => { setEditRemOrderId(g.orderId); setEditRemVal(g.remarqueText); }}
+                                  className={
+                                    "min-w-0 break-words text-right text-[10px] leading-snug " +
+                                    (g.remarqueText
+                                      ? "rounded-md border border-amber-200 bg-amber-50/80 px-1.5 py-0.5 font-semibold text-amber-900 hover:border-amber-400"
+                                      : "text-slate-300 hover:text-rose-600")
+                                  }
+                                  title={editableOrder ? "اضغط لتعديل Remarque العامة للزبون" : "Remarque عامة للزبون"}
+                                >
+                                  {g.remarqueText ? `📝 ${g.remarqueText}` : "+ ملاحظة"}
+                                </button>
+                              )}
+                            </div>
                             {!editableOrder && (
                               <div className="mt-0.5 inline-flex items-center gap-1 rounded bg-slate-100 px-1.5 py-0.5 text-[9px] font-bold text-slate-500">
                                 🔒 {ownerLabel ?? "للقراءة فقط"}
@@ -502,49 +537,6 @@ export default function OrdersTableView({ sheet, visibleGroups }: { sheet: Order
                             </div>
                           )}
                         </td>
-
-                        {/* Remarque + Montage (مرة واحدة للزبون) */}
-                        {isFirst && (
-                          <td rowSpan={span} className={`border-l border-slate-200 px-1.5 py-1.5 align-top ${zebra}`}>
-                            <div className="flex items-start gap-1">
-                              <button
-                                disabled={!editableOrder}
-                                onClick={() => toggleOrderMontage(g)}
-                                className={"shrink-0 rounded px-1 py-0.5 text-[9px] font-bold disabled:opacity-60 " + (g.hasMontage ? "bg-red-600 text-white" : "bg-slate-100 text-slate-400 hover:text-red-600")}
-                                title="تبديل حالة Montage للطلب"
-                              >
-                                Montage
-                              </button>
-                              {editRemOrderId === g.orderId && editableOrder ? (
-                                <input
-                                  autoFocus
-                                  value={editRemVal}
-                                  onChange={(e) => setEditRemVal(e.target.value)}
-                                  onBlur={async () => {
-                                    await updateOrderRemarque(g, editRemVal);
-                                    setEditRemOrderId(null);
-                                  }}
-                                  onKeyDown={async (e) => {
-                                    if (e.key === "Enter") {
-                                      await updateOrderRemarque(g, editRemVal);
-                                      setEditRemOrderId(null);
-                                    }
-                                  }}
-                                  className="w-full rounded border border-rose-400 px-1 py-0.5 text-[10px]"
-                                />
-                              ) : (
-                                <button
-                                  disabled={!editableOrder}
-                                  onClick={() => { setEditRemOrderId(g.orderId); setEditRemVal(g.remarqueText); }}
-                                  className="min-w-0 break-words text-right text-[10px] leading-snug text-slate-600 hover:text-rose-600 disabled:hover:text-slate-600"
-                                  title={editableOrder ? "اضغط لتعديل الملاحظة" : "عرض فقط"}
-                                >
-                                  {g.remarqueText || <span className="text-slate-300">+ ملاحظة</span>}
-                                </button>
-                              )}
-                            </div>
-                          </td>
-                        )}
 
                         {/* Vidéographe (مرة واحدة للطلب كاملاً) + مرفقات كل منتج */}
                         <td className="px-1 py-1.5 align-top">
