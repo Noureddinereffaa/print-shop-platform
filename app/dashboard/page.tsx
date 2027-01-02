@@ -89,10 +89,10 @@ export default function DashboardPage() {
   const [products, setProducts] = useState<any[]>([]);
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
 
-  const flash = (m: string) => {
+  const flash = useCallback((m: string) => {
     setToast(m);
     setTimeout(() => setToast(""), 3200);
-  };
+  }, []);
 
   const loadAll = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
@@ -174,8 +174,14 @@ export default function DashboardPage() {
     };
   }, [loadAll]);
 
-  useLiveAutoSync(() => {
+  const handleAdminReload = useCallback(() => {
     loadAll(true);
+  }, [loadAll]);
+
+  useLiveAutoSync(() => {
+    if (tab !== "admin") {
+      loadAll(true);
+    }
   }, 8000);
 
   const { effectiveFrom, effectiveTo } = useMemo(() => {
@@ -1392,7 +1398,7 @@ export default function DashboardPage() {
           stock={stock}
           products={products}
           auditLogs={auditLogs}
-          onReload={() => loadAll(true)}
+          onReload={handleAdminReload}
           onFlash={flash}
         />
       )}

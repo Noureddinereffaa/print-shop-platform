@@ -18,6 +18,7 @@ export default function MyTasksPage() {
   const [me, setMe] = useState<any | null>(null);
   const [tasks, setTasks] = useState<any[]>([]);
   const [users, setUsers] = useState<any[]>([]);
+  const [userSpecialties, setUserSpecialties] = useState<Record<string, string>>({});
   const [summary, setSummary] = useState({ total: 0, open: 0, started: 0, unassigned: 0, mineOpen: 0, doneToday: 0 });
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
@@ -37,13 +38,17 @@ export default function MyTasksPage() {
   const loadAll = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
     try {
-      const [u, usersRes, tasksRes] = await Promise.all([
+      const [u, usersRes, tasksRes, specRes] = await Promise.all([
         getMe(),
         supabase.from("users").select("id, name, role").eq("active", true).order("name"),
         fetch("/api/tasks", { cache: "no-store" }).then((r) => r.json()),
+        supabase.from("settings").select("value").eq("key", "user_specialties").maybeSingle(),
       ]);
       setMe(u);
       setUsers(usersRes.data ?? []);
+      if (specRes.data?.value && typeof specRes.data.value === "object") {
+        setUserSpecialties(specRes.data.value);
+      }
       if (tasksRes.tasks) {
         setTasks(tasksRes.tasks);
         setSummary(tasksRes.summary ?? { total: 0, open: 0, started: 0, unassigned: 0, mineOpen: 0, doneToday: 0 });
@@ -330,7 +335,7 @@ export default function MyTasksPage() {
                           <option value="">— غير مسندة —</option>
                           {users.map((u) => (
                             <option key={u.id} value={u.id}>
-                              {u.name} ({u.role})
+                              {u.name} ({userSpecialties[u.id] || u.role})
                             </option>
                           ))}
                         </select>

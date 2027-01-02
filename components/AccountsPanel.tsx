@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AccountGroup,
   AccountPermissions,
@@ -33,20 +33,23 @@ export default function AccountsPanel({
     linked_user_id: "",
   });
 
-  const loadAccounts = useCallback(async () => {
-    setLoading(true);
+  const flashRef = useRef(onFlash);
+  flashRef.current = onFlash;
+
+  const loadAccounts = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const res = await fetch("/api/admin/accounts", { cache: "no-store" });
       const data = await res.json();
-      if (!res.ok) onFlash("خطأ: " + (data.error ?? "تعذّر تحميل الحسابات"));
+      if (!res.ok) flashRef.current("خطأ: " + (data.error ?? "تعذّر تحميل الحسابات"));
       else setAccounts(data.accounts ?? []);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
-  }, [onFlash]);
+  }, []);
 
   useEffect(() => {
-    loadAccounts();
+    loadAccounts(false);
   }, [loadAccounts]);
 
   const togglePermission = (key: keyof AccountPermissions) => {

@@ -43,6 +43,8 @@ export function useAdminPanel(props: {
   });
   const [techList, setTechList] = useState<string[]>([]);
   const [envList, setEnvList] = useState<string[]>([]);
+  const [customRoles, setCustomRoles] = useState<{ id: string; label: string; baseRole: string }[]>([]);
+  const [userSpecialties, setUserSpecialties] = useState<Record<string, string>>({});
   const [sacFamilies, setSacFamilies] = useState<string[]>([...SAC_FAMILIES]);
   const [sacDims, setSacDims] = useState<string[]>([...SAC_DIMS]);
   const [sacColors, setSacColors] = useState<string[]>([...SAC_COLORS]);
@@ -107,6 +109,8 @@ export function useAdminPanel(props: {
       if (s.key === "notify") setNotifyCfg({ notify_on: [], whatsapp_phones: [], ...(s.value ?? {}) });
       if (s.key === "techniques") setTechList(s.value?.options ?? []);
       if (s.key === "envoyer_pour") setEnvList(s.value?.options ?? []);
+      if (s.key === "custom_roles" && Array.isArray(s.value?.options)) setCustomRoles(s.value.options);
+      if (s.key === "user_specialties" && s.value && typeof s.value === "object") setUserSpecialties(s.value);
       if (s.key === "sac_families" && Array.isArray(s.value?.options)) setSacFamilies(s.value.options);
       if (s.key === "sac_dims" && Array.isArray(s.value?.options)) setSacDims(s.value.options);
       if (s.key === "sac_colors" && Array.isArray(s.value?.options)) setSacColors(s.value.options);
@@ -215,7 +219,7 @@ export function useAdminPanel(props: {
     sub, setSub, isManager,
     me, channels, users, stock, products, auditLogs, onReload, onFlash,
     shopCfg, setShopCfg, orderCfg, setOrderCfg, stockCfg, setStockCfg, notifyCfg, setNotifyCfg,
-    techList, envList, sacFamilies, sacDims, sacColors,
+    techList, envList, customRoles, setCustomRoles, userSpecialties, setUserSpecialties, sacFamilies, sacDims, sacColors,
     newTech, setNewTech, newEnv, setNewEnv, newSacFamily, setNewSacFamily, newSacDim, setNewSacDim, newSacColor, setNewSacColor, newPhone, setNewPhone,
     newChName, setNewChName, newChColor, setNewChColor,
     newUser, setNewUser, editUserId, setEditUserId, editUserForm, setEditUserForm,
