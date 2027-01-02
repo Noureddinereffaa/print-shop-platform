@@ -371,9 +371,15 @@ export default function DashboardPage() {
       if (Array.isArray(l.etat_history)) {
         for (const h of l.etat_history) {
           if (!h?.worker) continue;
-          const u = users.find((x) => x.name === h.worker);
-          const cur = ensure(String(h.worker), u?.role ?? "عامل");
-          cur.stageTransitions++;
+          const names = String(h.worker)
+            .split(/\s*\+\s*|\s*[,،]\s*/)
+            .map((s) => s.trim())
+            .filter(Boolean);
+          for (const wName of names) {
+            const u = users.find((x) => x.name === wName);
+            const cur = ensure(wName, u?.role ?? "عامل");
+            cur.stageTransitions++;
+          }
         }
       }
     }
