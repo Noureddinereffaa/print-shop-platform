@@ -11,7 +11,6 @@ import {
   SAC_FAMILIES,
   SAC_DIMS,
   SAC_COLORS,
-  PRINT_INK_COLORS,
   getDestinationOptionColors,
   getDestinationStyle,
   mergeUnifiedDestinations,
@@ -75,7 +74,7 @@ interface LineDraft {
   sac_color: string;
   sac_rv: boolean;
   sac_nb_colors: number;
-  print_colors: string[];
+  print_colors_text: string;
 }
 
 const emptyLine = (defaultTech: string): LineDraft => ({
@@ -93,7 +92,7 @@ const emptyLine = (defaultTech: string): LineDraft => ({
   sac_color: "",
   sac_rv: false,
   sac_nb_colors: 1,
-  print_colors: [],
+  print_colors_text: "",
 });
 
 export default function QuickOrderDrawer({
@@ -171,7 +170,9 @@ export default function QuickOrderDrawer({
               sac_color: r.attributes?.sac?.color ?? "",
               sac_rv: Boolean(r.attributes?.sac?.recto_verso),
               sac_nb_colors: Number(r.attributes?.sac?.nb_couleurs ?? 1),
-              print_colors: Array.isArray(r.attributes?.sac?.print_colors) ? r.attributes.sac.print_colors : [],
+              print_colors_text: Array.isArray(r.attributes?.sac?.print_colors)
+                ? r.attributes.sac.print_colors.join(" + ")
+                : String(r.attributes?.sac?.print_colors_text ?? ""),
             }))
           : [emptyLine(defaultTech)]
       );
@@ -410,14 +411,18 @@ export default function QuickOrderDrawer({
 
         const { qty, detail } = parseQtyInput(l.quantite_raw);
         const isSer = origin === "serigraphie" || l.technique === "Sérigraphie";
+        const parsedPrintColors = l.print_colors_text
+          .split(/[,،+]+/)
+          .map((s) => s.trim())
+          .filter(Boolean);
         const sacObj = isSer
           ? {
               family: l.sac_family || null,
               dimension: l.sac_dim || null,
               color: l.sac_color || null,
               recto_verso: l.sac_rv,
-              nb_couleurs: l.print_colors.length > 0 ? l.print_colors.length : l.sac_nb_colors,
-              print_colors: l.print_colors,
+              nb_couleurs: parsedPrintColors.length > 0 ? parsedPrintColors.length : l.sac_nb_colors,
+              print_colors: parsedPrintColors,
             }
           : null;
         const matchedBag = isSer ? matchStockBag(stockItems, cleanArticle, sacObj) : null;
@@ -979,6 +984,19 @@ export default function QuickOrderDrawer({
                           <input type="checkbox" checked={l.sac_rv} onChange={(e) => setLine(i, { sac_rv: e.target.checked })} />
                           R/V
                         </label>
+                        <input
+                          value={l.print_colors_text}
+                          onChange={(e) => {
+                            const v = e.target.value;
+                            const cnt = v.split(/[,،+]+/).map((s) => s.trim()).filter(Boolean).length;
+                            setLine(i, {
+                              print_colors_text: v,
+                              sac_nb_colors: Math.max(1, cnt),
+                            });
+                          }}
+                          placeholder="لون الطباعة (اكتب يدوياً، مثال: Noir + Doré)"
+                          className="min-w-[190px] flex-1 rounded border border-amber-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-800 outline-none focus:border-amber-400"
+                        />
                         {matchedBag ? (
                           <span className={"mr-auto rounded px-2 py-0.5 font-bold " + (matchedBag.available >= qty ? "bg-emerald-100 text-emerald-800" : "bg-rose-100 text-rose-800")}>
                             {matchedBag.name}: متاح {fmtNum(matchedBag.available)}
@@ -986,49 +1004,6 @@ export default function QuickOrderDrawer({
                         ) : (
                           <span className="mr-auto text-[10px] text-amber-700">اختر النوع والمقاس لربط المخزون</span>
                         )}
-                      </div>
-
-                      <div className="border-t border-amber-200/70 pt-1.5">
-                        <div className="mb-1 flex items-center justify-between text-[10px] font-bold text-amber-900">
-                          <span>🎨 لون الطباعة (يمكن اختيار أكثر من لون):</span>
-                          {l.print_colors.length > 0 && (
-                            <span className="rounded bg-amber-200/70 px-1.5 py-0.5 text-[10px]">
-                              {l.print_colors.length} {l.print_colors.length === 1 ? "لون" : "ألوان"}: {l.print_colors.join(" + ")}
-                            </span>
-                          )}
-                        </div>
-                        <div className="flex flex-wrap gap-1">
-                          {PRINT_INK_COLORS.map((c) => {
-                            const selected = l.print_colors.includes(c.name);
-                            return (
-                              <button
-                                key={c.name}
-                                type="button"
-                                onClick={() => {
-                                  const nextColors = selected
-                                    ? l.print_colors.filter((x) => x !== c.name)
-                                    : [...l.print_colors, c.name];
-                                  setLine(i, {
-                                    print_colors: nextColors,
-                                    sac_nb_colors: Math.max(1, nextColors.length),
-                                  });
-                                }}
-                                className={
-                                  "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold transition " +
-                                  (selected
-                                    ? "border-slate-900 bg-slate-900 text-white shadow-sm"
-                                    : "border-amber-200 bg-white text-slate-700 hover:border-slate-400")
-                                }
-                              >
-                                <span
-                                  className="h-2.5 w-2.5 rounded-full border border-slate-300"
-                                  style={{ backgroundColor: c.hex }}
-                                />
-                                <span>{c.name}</span>
-                              </button>
-                            );
-                          })}
-                        </div>
                       </div>
                     </div>
                   )}
