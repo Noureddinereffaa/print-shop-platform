@@ -7,10 +7,10 @@ export default function OrdersCardsView({ sheet, visibleGroups }: { sheet: Order
     origin,
     accountLabels,
     infographes, serigraphes,
-    canCreate, canChangeEtat, canComplete, canUpload, canModifyOrder, canChangeOrderEtat, canCompleteThisOrder, canPickSerigraphe,
+    canCreate, canChangeEtat, canComplete, canUpload, canRecordDefective, canModifyOrder, canChangeOrderEtat, canCompleteThisOrder, canPickSerigraphe,
     updateOrderInfographe, toggleOrderMontage, completeWholeOrder,
     updateLineEtat, patchLine, moveQueue,
-    setAppendTarget, setEditOrderTarget, setDrawerOpen, setPhotoModal, triggerPhotoUpload,
+    setAppendTarget, setEditOrderTarget, setDefectiveTarget, setDrawerOpen, setPhotoModal, triggerPhotoUpload,
   } = sheet;
 
   return (
@@ -187,6 +187,21 @@ export default function OrdersCardsView({ sheet, visibleGroups }: { sheet: Order
                             {canUpload && editableOrder && (
                               <button onClick={() => triggerPhotoUpload(r.id)} className="rounded-lg border border-slate-200 bg-white px-2 py-0.5 text-[11px] text-slate-600">
                                 + مرفق
+                              </button>
+                            )}
+                            {(Number(r.defective_qty ?? 0) > 0 || canRecordDefective) && (
+                              <button
+                                type="button"
+                                disabled={!canRecordDefective}
+                                onClick={() => setDefectiveTarget(r)}
+                                className={
+                                  "rounded-lg border px-2 py-0.5 text-[11px] font-bold " +
+                                  (Number(r.defective_qty ?? 0) > 0
+                                    ? "border-rose-200 bg-rose-100 text-rose-700"
+                                    : "border-slate-200 bg-white text-slate-500")
+                                }
+                              >
+                                {Number(r.defective_qty ?? 0) > 0 ? `⚠ فاسد: ${fmtNum(r.defective_qty)}` : "+ فاسد"}
                               </button>
                             )}
                           </div>

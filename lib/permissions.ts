@@ -13,6 +13,7 @@ export interface AccountPermissions {
   complete_order: boolean;
   delete_or_archive: boolean;
   upload_assets: boolean;
+  record_defective: boolean;
   manage_stock: boolean;
   see_costs: boolean;
   override_stock: boolean;
@@ -61,6 +62,7 @@ export const PERMISSION_META: { key: keyof AccountPermissions; label: string; se
   { key: "complete_order", label: "إتمام الطلب كاملاً / إعادة فتح", section: "actions" },
   { key: "delete_or_archive", label: "حذف صنف أو أرشفة طلب", section: "actions" },
   { key: "upload_assets", label: "رفع صور وفيديو وBAT", section: "actions" },
+  { key: "record_defective", label: "تسجيل المنتجات الفاسدة / التالف", section: "actions" },
   { key: "manage_stock", label: "تعديل وحركات المخزون", section: "actions" },
   { key: "see_costs", label: "رؤية أسعار التكلفة", section: "actions" },
   { key: "override_stock", label: "تجاوز نقص المخزون", section: "actions" },
@@ -83,6 +85,7 @@ export const DEFAULT_PERMISSIONS_BY_GROUP: Record<AccountGroup, AccountPermissio
     complete_order: true,
     delete_or_archive: true,
     upload_assets: true,
+    record_defective: true,
     manage_stock: true,
     see_costs: true,
     override_stock: true,
@@ -101,6 +104,7 @@ export const DEFAULT_PERMISSIONS_BY_GROUP: Record<AccountGroup, AccountPermissio
     complete_order: true,
     delete_or_archive: false,
     upload_assets: true,
+    record_defective: false,
     manage_stock: false,
     see_costs: false,
     override_stock: false,
@@ -119,6 +123,7 @@ export const DEFAULT_PERMISSIONS_BY_GROUP: Record<AccountGroup, AccountPermissio
     complete_order: true,
     delete_or_archive: false,
     upload_assets: true,
+    record_defective: true,
     manage_stock: false,
     see_costs: false,
     override_stock: false,
@@ -137,6 +142,7 @@ export const DEFAULT_PERMISSIONS_BY_GROUP: Record<AccountGroup, AccountPermissio
     complete_order: false,
     delete_or_archive: false,
     upload_assets: true,
+    record_defective: true,
     manage_stock: false,
     see_costs: false,
     override_stock: false,

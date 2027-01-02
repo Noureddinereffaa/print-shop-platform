@@ -1,6 +1,7 @@
 "use client";
 import QuickOrderDrawer from "@/components/QuickOrderDrawer";
 import PhotoModal from "@/components/orders/PhotoModal";
+import DefectiveModal from "@/components/orders/DefectiveModal";
 import TableView from "@/components/orders/OrdersTableView";
 import CardsView from "@/components/orders/OrdersCardsView";
 import { useOrderSheet } from "@/components/orders/useOrderSheet";
@@ -22,6 +23,7 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
     month, setMonth, setLimitShow, limitShow, pageSize, setPageSize, sortBy, setSortBy,
     stats, carriedCount, myOpenOrderCount, loading, filtered, groupedOrders,
     drawerOpen, setDrawerOpen, appendTarget, setAppendTarget, editOrderTarget, setEditOrderTarget,
+    defectiveTarget, setDefectiveTarget, saveDefective,
     photoModal, setPhotoModal, loadRows, loadMeta, notifyToast,
     stockItems, bomCache, exportCsv,
   } = s;
@@ -407,6 +409,12 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
       )}
 
       {photoModal && <PhotoModal sheet={s} />}
+
+      <DefectiveModal
+        line={defectiveTarget}
+        onClose={() => setDefectiveTarget(null)}
+        onSave={saveDefective}
+      />
 
       <QuickOrderDrawer
         open={drawerOpen}

@@ -11,6 +11,7 @@ import {
   SAC_FAMILIES,
   SAC_DIMS,
   SAC_COLORS,
+  getDestinationOptionColors,
   getDestinationStyle,
   mergeUnifiedDestinations,
   parseSacSpecs,
@@ -900,9 +901,14 @@ export default function QuickOrderDrawer({
                         onChange={(e) => setLine(i, { technique: e.target.value })}
                         className={`w-full rounded-xl border px-2 py-2 text-xs font-extrabold outline-none focus:border-rose-500 ${getDestinationStyle(l.technique)}`}
                       >
-                        {mergeUnifiedDestinations(techOptions, envOptions).map((t) => (
-                          <option key={t} value={t}>{t}</option>
-                        ))}
+                        {mergeUnifiedDestinations(techOptions, envOptions).map((t) => {
+                          const c = getDestinationOptionColors(t);
+                          return (
+                            <option key={t} value={t} style={{ backgroundColor: c.bg, color: c.color, fontWeight: 700 }}>
+                              {t}
+                            </option>
+                          );
+                        })}
                       </select>
                     </div>
                   </div>

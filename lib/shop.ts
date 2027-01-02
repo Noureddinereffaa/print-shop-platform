@@ -68,6 +68,43 @@ const DESTINATION_FALLBACK_PALETTE = [
   "bg-rose-100 text-rose-800 border-rose-300",
 ];
 
+const DESTINATION_OPTION_HEX: Record<string, { bg: string; color: string }> = {
+  "Impression": { bg: "#e0f2fe", color: "#075985" },
+  "Sérigraphie": { bg: "#fce7f3", color: "#9d174d" },
+  "Résine/Roll Up/Desk": { bg: "#cffafe", color: "#155e75" },
+  "UV": { bg: "#e0e7ff", color: "#3730a3" },
+  "Offset": { bg: "#ccfbf1", color: "#115e59" },
+  "UV DTF": { bg: "#f3e8ff", color: "#6b21a8" },
+  "DTF": { bg: "#ede9fe", color: "#5b21b6" },
+  "Etiquette Xerox": { bg: "#fef3c7", color: "#92400e" },
+  "Etiquette Grand Format": { bg: "#ffedd5", color: "#9a3412" },
+  "Etiquette Flexo": { bg: "#fef9c3", color: "#854d0e" },
+  "Flag / Drapeau": { bg: "#d1fae5", color: "#065f46" },
+  "Imprimerie Istanbul": { bg: "#ffe4e6", color: "#9f1239" },
+  "Découpe": { bg: "#ecfccb", color: "#3f6212" },
+  "Pelliculage": { bg: "#fae8ff", color: "#86198f" },
+  "Broderie": { bg: "#fee2e2", color: "#991b1b" },
+  "Autre": { bg: "#f1f5f9", color: "#334155" },
+};
+
+const DESTINATION_HEX_FALLBACK = [
+  { bg: "#e0f2fe", color: "#075985" },
+  { bg: "#d1fae5", color: "#065f46" },
+  { bg: "#f3e8ff", color: "#6b21a8" },
+  { bg: "#fef3c7", color: "#92400e" },
+  { bg: "#ccfbf1", color: "#115e59" },
+  { bg: "#ffe4e6", color: "#9f1239" },
+];
+
+export function getDestinationOptionColors(dest: string | null | undefined): { bg: string; color: string } {
+  const key = String(dest ?? "").trim();
+  if (!key) return { bg: "#ffffff", color: "#334155" };
+  if (DESTINATION_OPTION_HEX[key]) return DESTINATION_OPTION_HEX[key];
+  let hash = 0;
+  for (let i = 0; i < key.length; i++) hash = (hash * 31 + key.charCodeAt(i)) >>> 0;
+  return DESTINATION_HEX_FALLBACK[hash % DESTINATION_HEX_FALLBACK.length];
+}
+
 export function getDestinationStyle(dest: string | null | undefined): string {
   const key = String(dest ?? "").trim();
   if (!key) return "bg-slate-100 text-slate-600 border-slate-200";

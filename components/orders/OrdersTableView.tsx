@@ -1,7 +1,7 @@
 "use client";
 import { supabase } from "@/lib/supabase";
 import { computeBomRequirements } from "@/lib/bomEngine";
-import { Etat, ETAT_ROW_BG, ETAT_STYLE, fmtNum, getDestinationStyle, matchStockBag, parseQtyInput } from "@/lib/shop";
+import { Etat, ETAT_ROW_BG, ETAT_STYLE, fmtNum, getDestinationOptionColors, getDestinationStyle, matchStockBag, parseQtyInput } from "@/lib/shop";
 import { OrderSheetController } from "@/components/orders/useOrderSheet";
 
 export default function OrdersTableView({ sheet, visibleGroups }: { sheet: OrderSheetController; visibleGroups: any[] }) {
@@ -9,14 +9,14 @@ export default function OrdersTableView({ sheet, visibleGroups }: { sheet: Order
     origin,
     accountLabels, stockItems, bomCache, envOptions, unifiedDestinations,
     infographes, serigraphes, photographers,
-    canCreate, canChangeEtat, canComplete, canDeleteOrArchive, canUpload, canModifyOrder, canChangeOrderEtat, canCompleteThisOrder, canPickSerigraphe,
+    canCreate, canChangeEtat, canComplete, canDeleteOrArchive, canUpload, canRecordDefective, canModifyOrder, canChangeOrderEtat, canCompleteThisOrder, canPickSerigraphe,
     updateLineEtat, completeWholeOrder, reopenOrder, updateOrderInfographe, toggleOrderDesignApproved,
     updateOrderPhotographer, updateOrderRemarque, toggleOrderMontage, patchLine, toggleUrgent,
     archiveOrder, moveQueue, pushToUsers, triggerPhotoUpload, notifyToast,
     editArtId, setEditArtId, editArtVal, setEditArtVal,
     editQtyId, setEditQtyId, editQtyVal, setEditQtyVal,
     editRemOrderId, setEditRemOrderId, editRemVal, setEditRemVal,
-    setPhotoModal, setAppendTarget, setEditOrderTarget, setDrawerOpen,
+    setPhotoModal, setAppendTarget, setEditOrderTarget, setDefectiveTarget, setDrawerOpen,
   } = sheet;
 
   return (
@@ -253,9 +253,18 @@ export default function OrdersTableView({ sheet, visibleGroups }: { sheet: Order
                             className={`w-full rounded-full border px-1.5 py-0.5 text-[10px] font-extrabold outline-none disabled:opacity-70 ${getDestinationStyle(destValue)}`}
                           >
                             {!unifiedDestinations.includes(destValue) && destValue && (
-                              <option value={destValue}>{destValue}</option>
+                              <option value={destValue} style={{ backgroundColor: getDestinationOptionColors(destValue).bg, color: getDestinationOptionColors(destValue).color }}>
+                                {destValue}
+                              </option>
                             )}
-                            {unifiedDestinations.map((t) => <option key={t} value={t}>{t}</option>)}
+                            {unifiedDestinations.map((t) => {
+                              const c = getDestinationOptionColors(t);
+                              return (
+                                <option key={t} value={t} style={{ backgroundColor: c.bg, color: c.color, fontWeight: 700 }}>
+                                  {t}
+                                </option>
+                              );
+                            })}
                           </select>
                         </td>
 
@@ -417,6 +426,26 @@ export default function OrdersTableView({ sheet, visibleGroups }: { sheet: Order
                               {r.qty_detail === "غير محدد" ? "—" : (r.qty_detail ?? fmtNum(r.quantite))}
                             </button>
                           )}
+                          {Number(r.defective_qty ?? 0) > 0 ? (
+                            <button
+                              type="button"
+                              disabled={!canRecordDefective}
+                              onClick={() => setDefectiveTarget(r)}
+                              className="mt-1 inline-flex w-full items-center justify-center rounded bg-rose-100 px-1 py-0.5 text-[9px] font-extrabold text-rose-700 hover:bg-rose-200 disabled:opacity-80"
+                              title={r.defective_reason ? `فاسد: ${r.defective_reason}` : "منتجات فاسدة"}
+                            >
+                              ⚠ فاسد: {fmtNum(r.defective_qty)}
+                            </button>
+                          ) : canRecordDefective ? (
+                            <button
+                              type="button"
+                              onClick={() => setDefectiveTarget(r)}
+                              className="mt-1 block w-full text-center text-[9px] font-bold text-slate-400 hover:text-rose-600"
+                              title="تسجيل كمية منتجات فاسدة"
+                            >
+                              + فاسد
+                            </button>
+                          ) : null}
                         </td>
 
                         {/* Sérigraphe (Sérigraphie only — يختاره فريق السيريغرافي مباشرة من الجدول) */}
