@@ -1,7 +1,7 @@
 "use client";
 import { supabase } from "@/lib/supabase";
 import { computeBomRequirements } from "@/lib/bomEngine";
-import { Etat, ETAT_ROW_BG, ETAT_STYLE, fmtNum, getDestinationOptionColors, getDestinationStyle, matchStockBag, parseQtyInput } from "@/lib/shop";
+import { Etat, ETAT_LABEL, ETAT_ROW_BG, ETAT_STYLE, fmtDateTime, fmtNum, getDestinationOptionColors, getDestinationStyle, matchStockBag, parseQtyInput } from "@/lib/shop";
 import { OrderSheetController } from "@/components/orders/useOrderSheet";
 
 export default function OrdersTableView({ sheet, visibleGroups }: { sheet: OrderSheetController; visibleGroups: any[] }) {
@@ -536,11 +536,23 @@ export default function OrdersTableView({ sheet, visibleGroups }: { sheet: Order
                             <option value="finie">Finie</option>
                             <option value="annule">Annulé</option>
                           </select>
-                          {r.etat_worker_name && (
+                          {Array.isArray(r.etat_history) && r.etat_history.length > 0 ? (
+                            <div className="mt-1 flex flex-col gap-0.5">
+                              {r.etat_history.map((h: any, idx: number) => (
+                                <div
+                                  key={idx}
+                                  className={`truncate rounded border px-1 py-0.5 text-[9px] font-bold ${ETAT_STYLE[h.etat as Etat] ?? "bg-slate-100 text-slate-600 border-slate-200"}`}
+                                  title={`${ETAT_LABEL[h.etat as Etat] ?? h.etat} — ${h.worker} (${fmtDateTime(h.at)})`}
+                                >
+                                  {ETAT_LABEL[h.etat as Etat] ?? h.etat}: {h.worker}
+                                </div>
+                              ))}
+                            </div>
+                          ) : r.etat_worker_name ? (
                             <div className="mt-0.5 truncate text-center text-[9px] font-bold text-slate-500" title={`آخر تغيير بواسطة: ${r.etat_worker_name}`}>
                               👤 {r.etat_worker_name}
                             </div>
-                          )}
+                          ) : null}
                         </td>
 
                         {/* Vidéographe (مرة واحدة للطلب كاملاً) + مرفقات كل منتج */}

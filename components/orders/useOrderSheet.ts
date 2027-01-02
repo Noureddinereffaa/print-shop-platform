@@ -177,7 +177,7 @@ export function useOrderSheet(origin: "impression" | "serigraphie") {
   const loadRows = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
     const selectStr =
-      "id, order_id, product_id, bom_version_id, article_text, details, quantite, qty_detail, defective_qty, defective_reason, defective_by_account_id, defective_at, etat_worker_name, etat_updated_at, technique, attributes, etat, design_state, infographe_id, serigraphe_id, photographer_id, remarque, montage_state, parent_line_id, origin, sort_order, created_at, orders!inner(id, order_no, date, due_date, priority, etat, notes, archived, channel_id, customer_id, commercial_id, created_by_account_id, photographer_id, created_at, customers(name), channels(id, name, color)), assets(id, kind, file_url), external_jobs(id, destination, sent_date, return_date)";
+      "id, order_id, product_id, bom_version_id, article_text, details, quantite, qty_detail, defective_qty, defective_reason, defective_by_account_id, defective_at, etat_worker_name, etat_updated_at, etat_history, technique, attributes, etat, design_state, infographe_id, serigraphe_id, photographer_id, remarque, montage_state, parent_line_id, origin, sort_order, created_at, orders!inner(id, order_no, date, due_date, priority, etat, notes, archived, channel_id, customer_id, commercial_id, created_by_account_id, photographer_id, created_at, customers(name), channels(id, name, color)), assets(id, kind, file_url), external_jobs(id, destination, sent_date, return_date)";
 
     let combined: any[] = [];
     let carried = 0;
@@ -605,9 +605,16 @@ export function useOrderSheet(origin: "impression" | "serigraphie") {
     if (newEtat === "imprime" || newEtat === "en_cours" || newEtat === "annule" || newEtat === "finie") loadMeta();
 
     const nowIso = new Date().toISOString();
+    const prevHistory = Array.isArray(line.etat_history) ? line.etat_history : [];
+    const nextHistory = [...prevHistory, { etat: newEtat, worker: cleanWorker, at: nowIso }];
     const { error } = await supabase
       .from("order_lines")
-      .update({ etat: newEtat, etat_worker_name: cleanWorker, etat_updated_at: nowIso })
+      .update({
+        etat: newEtat,
+        etat_worker_name: cleanWorker,
+        etat_updated_at: nowIso,
+        etat_history: nextHistory,
+      })
       .eq("id", line.id);
     if (error) {
       notifyToast(error.message, "err");
@@ -650,6 +657,7 @@ export function useOrderSheet(origin: "impression" | "serigraphie") {
             etat: newEtat,
             etat_worker_name: cleanWorker,
             etat_updated_at: nowIso,
+            etat_history: nextHistory,
             attributes: nextAttrs,
             orders: { ...x.orders, etat: nextOrderEtat ?? x.orders?.etat },
           };

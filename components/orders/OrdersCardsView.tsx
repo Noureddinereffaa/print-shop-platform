@@ -1,5 +1,5 @@
 "use client";
-import { Etat, ETAT_ROW_BG, ETAT_STYLE, fmtNum, getDestinationStyle } from "@/lib/shop";
+import { Etat, ETAT_LABEL, ETAT_ROW_BG, ETAT_STYLE, fmtDateTime, fmtNum, getDestinationStyle } from "@/lib/shop";
 import { OrderSheetController } from "@/components/orders/useOrderSheet";
 
 export default function OrdersCardsView({ sheet, visibleGroups }: { sheet: OrderSheetController; visibleGroups: any[] }) {
@@ -183,11 +183,21 @@ export default function OrdersCardsView({ sheet, visibleGroups }: { sheet: Order
                               <option value="finie">Finie</option>
                               <option value="annule">Annulé</option>
                             </select>
-                            {r.etat_worker_name && (
+                            {Array.isArray(r.etat_history) && r.etat_history.length > 0 ? (
+                              r.etat_history.map((h: any, idx: number) => (
+                                <span
+                                  key={idx}
+                                  className={`rounded border px-1.5 py-0.5 text-[10px] font-bold ${ETAT_STYLE[h.etat as Etat] ?? "bg-slate-100 text-slate-600 border-slate-200"}`}
+                                  title={fmtDateTime(h.at)}
+                                >
+                                  {ETAT_LABEL[h.etat as Etat] ?? h.etat}: {h.worker}
+                                </span>
+                              ))
+                            ) : r.etat_worker_name ? (
                               <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-600">
                                 👤 {r.etat_worker_name}
                               </span>
-                            )}
+                            ) : null}
                             {origin === "serigraphie" && (
                               <>
                                 <button onClick={() => moveQueue(r.id, -1)} className="rounded border border-slate-200 bg-white px-2 py-0.5 text-xs">▲</button>
