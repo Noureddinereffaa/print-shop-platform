@@ -16,6 +16,20 @@ export const MONTHS_2026 = [
   "2026-01",
 ];
 
+export function getSheetMonths(): string[] {
+  const now = new Date();
+  const curY = Math.max(now.getFullYear(), 2026);
+  const curM = now.getFullYear() >= 2026 ? now.getMonth() + 1 : 12;
+  const list: string[] = [];
+  for (let y = curY; y >= 2026; y--) {
+    const maxM = y === curY ? curM : 12;
+    for (let m = maxM; m >= 1; m--) {
+      list.push(`${y}-${String(m).padStart(2, "0")}`);
+    }
+  }
+  return list;
+}
+
 export function monthBounds(ym: string) {
   const [y, m] = ym.split("-").map(Number);
   const start = `${ym}-01`;

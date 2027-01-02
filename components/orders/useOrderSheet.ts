@@ -22,7 +22,7 @@ import {
   parseQtyInput,
   syncStockForLine,
 } from "@/lib/shop";
-import { MONTHS_2026, monthBounds, summarizeOrderEtat, summarizeRemarque } from "@/lib/orderSheetHelpers";
+import { getSheetMonths, monthBounds, summarizeOrderEtat, summarizeRemarque } from "@/lib/orderSheetHelpers";
 import {
   syncTasksForCreatedLines,
   syncTasksOnDesignApproved,
@@ -32,8 +32,9 @@ import {
 } from "@/lib/taskEngine";
 
 export function useOrderSheet(origin: "impression" | "serigraphie") {
+  const sheetMonths = useMemo(() => getSheetMonths(), []);
   const currentYm = useMemo(() => new Date().toISOString().slice(0, 7), []);
-  const [month, setMonth] = useState<string>(MONTHS_2026.includes(currentYm) ? currentYm : "2026-12");
+  const [month, setMonth] = useState<string>(sheetMonths.includes(currentYm) ? currentYm : sheetMonths[0] ?? "active");
   const [me, setMe] = useState<any | null>(null);
   const [rows, setRows] = useState<any[]>([]);
   const [carriedCount, setCarriedCount] = useState(0);

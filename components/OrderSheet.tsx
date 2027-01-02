@@ -4,7 +4,7 @@ import PhotoModal from "@/components/orders/PhotoModal";
 import TableView from "@/components/orders/OrdersTableView";
 import CardsView from "@/components/orders/OrdersCardsView";
 import { useOrderSheet } from "@/components/orders/useOrderSheet";
-import { MONTHS_2026 } from "@/lib/orderSheetHelpers";
+import { getSheetMonths } from "@/lib/orderSheetHelpers";
 import { fmtNum, monthLabel } from "@/lib/shop";
 import { supabase } from "@/lib/supabase";
 
@@ -114,7 +114,7 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
         >
           المفتوحة الآن
         </button>
-        {MONTHS_2026.map((m) => (
+        {getSheetMonths().map((m) => (
           <button
             key={m}
             onClick={() => { setMonth(m); setLimitShow(50); }}
