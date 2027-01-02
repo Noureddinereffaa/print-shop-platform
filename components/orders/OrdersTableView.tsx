@@ -1,7 +1,7 @@
 "use client";
 import { supabase } from "@/lib/supabase";
 import { computeBomRequirements } from "@/lib/bomEngine";
-import { Etat, ETAT_LABEL, ETAT_ROW_BG, ETAT_STYLE, fmtDateTime, fmtNum, getDestinationOptionColors, getDestinationStyle, matchStockBag, parseQtyInput } from "@/lib/shop";
+import { Etat, ETAT_LABEL, ETAT_ROW_BG, ETAT_STYLE, fmtDateTime, fmtNum, getDestinationOptionColors, getDestinationSolidColor, matchStockBag, parseQtyInput } from "@/lib/shop";
 import { OrderSheetController } from "@/components/orders/useOrderSheet";
 
 export default function OrdersTableView({ sheet, visibleGroups }: { sheet: OrderSheetController; visibleGroups: any[] }) {
@@ -294,7 +294,12 @@ export default function OrdersTableView({ sheet, visibleGroups }: { sheet: Order
                                 }
                               }
                             }}
-                            className={`w-full rounded-full border px-1.5 py-0.5 text-[10px] font-extrabold outline-none disabled:opacity-70 ${getDestinationStyle(destValue)}`}
+                            style={{
+                              backgroundColor: getDestinationSolidColor(destValue),
+                              borderColor: getDestinationSolidColor(destValue),
+                              color: "#ffffff",
+                            }}
+                            className="w-full cursor-pointer rounded-lg border px-2 py-1 text-center text-[10px] font-extrabold shadow-sm outline-none transition hover:opacity-90 disabled:cursor-default disabled:opacity-80"
                           >
                             {!unifiedDestinations.includes(destValue) && destValue && (
                               <option value={destValue} style={{ backgroundColor: getDestinationOptionColors(destValue).bg, color: getDestinationOptionColors(destValue).color }}>

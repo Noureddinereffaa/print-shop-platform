@@ -105,6 +105,45 @@ export function getDestinationOptionColors(dest: string | null | undefined): { b
   return DESTINATION_HEX_FALLBACK[hash % DESTINATION_HEX_FALLBACK.length];
 }
 
+const DESTINATION_SOLID_HEX: Record<string, string> = {
+  "Impression": "#0284c7",
+  "Sérigraphie": "#db2777",
+  "Résine/Roll Up/Desk": "#0891b2",
+  "UV": "#4f46e5",
+  "Offset": "#0d9488",
+  "UV DTF": "#9333ea",
+  "DTF": "#7c3aed",
+  "Etiquette Xerox": "#d97706",
+  "Etiquette Grand Format": "#ea580c",
+  "Etiquette Flexo": "#ca8a04",
+  "Flag / Drapeau": "#059669",
+  "Imprimerie Istanbul": "#e11d48",
+  "Découpe": "#65a30d",
+  "Pelliculage": "#c026d3",
+  "Broderie": "#dc2626",
+  "Autre": "#475569",
+};
+
+const DESTINATION_SOLID_FALLBACK = [
+  "#0284c7",
+  "#db2777",
+  "#7c3aed",
+  "#059669",
+  "#d97706",
+  "#0d9488",
+  "#e11d48",
+  "#4f46e5",
+];
+
+export function getDestinationSolidColor(dest: string | null | undefined): string {
+  const key = String(dest ?? "").trim();
+  if (!key) return "#64748b";
+  if (DESTINATION_SOLID_HEX[key]) return DESTINATION_SOLID_HEX[key];
+  let hash = 0;
+  for (let i = 0; i < key.length; i++) hash = (hash * 31 + key.charCodeAt(i)) >>> 0;
+  return DESTINATION_SOLID_FALLBACK[hash % DESTINATION_SOLID_FALLBACK.length];
+}
+
 export function getDestinationStyle(dest: string | null | undefined): string {
   const key = String(dest ?? "").trim();
   if (!key) return "bg-slate-100 text-slate-600 border-slate-200";

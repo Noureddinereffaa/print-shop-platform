@@ -12,7 +12,7 @@ import {
   SAC_DIMS,
   SAC_COLORS,
   getDestinationOptionColors,
-  getDestinationStyle,
+  getDestinationSolidColor,
   mergeUnifiedDestinations,
   parseSacSpecs,
   parseQtyInput,
@@ -919,7 +919,12 @@ export default function QuickOrderDrawer({
                         <select
                           value={l.technique}
                           onChange={(e) => setLine(i, { technique: e.target.value })}
-                          className={`w-full rounded-xl border px-2 py-2 text-xs font-extrabold outline-none focus:border-rose-500 ${getDestinationStyle(l.technique)}`}
+                          style={{
+                            backgroundColor: getDestinationSolidColor(l.technique),
+                            borderColor: getDestinationSolidColor(l.technique),
+                            color: "#ffffff",
+                          }}
+                          className="w-full cursor-pointer rounded-xl border px-2.5 py-2 text-xs font-extrabold shadow-sm outline-none transition hover:opacity-95"
                         >
                           {mergeUnifiedDestinations(techOptions, envOptions).map((t) => {
                             const c = getDestinationOptionColors(t);

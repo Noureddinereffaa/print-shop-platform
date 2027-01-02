@@ -1,5 +1,5 @@
 "use client";
-import { Etat, ETAT_LABEL, ETAT_ROW_BG, ETAT_STYLE, fmtDateTime, fmtNum, getDestinationStyle } from "@/lib/shop";
+import { Etat, ETAT_LABEL, ETAT_ROW_BG, ETAT_STYLE, fmtDateTime, fmtNum, getDestinationSolidColor } from "@/lib/shop";
 import { OrderSheetController } from "@/components/orders/useOrderSheet";
 
 export default function OrdersCardsView({ sheet, visibleGroups }: { sheet: OrderSheetController; visibleGroups: any[] }) {
@@ -152,7 +152,10 @@ export default function OrdersCardsView({ sheet, visibleGroups }: { sheet: Order
                           <div className="flex items-center justify-between gap-2">
                             <div className="flex flex-wrap items-center gap-1.5">
                               {origin === "impression" && (
-                                <span className={`rounded-full border px-2 py-0.5 text-[10px] font-extrabold ${getDestinationStyle(r.technique)}`}>
+                                <span
+                                  className="rounded-lg px-2 py-0.5 text-[10px] font-extrabold text-white shadow-sm"
+                                  style={{ backgroundColor: getDestinationSolidColor(r.technique) }}
+                                >
                                   {r.technique}
                                 </span>
                               )}
