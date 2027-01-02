@@ -14,6 +14,7 @@ import { getMe } from "@/lib/me";
 import AdminPanel from "@/components/AdminPanel";
 import { getSheetMonths, monthBounds } from "@/lib/orderSheetHelpers";
 import { useLiveAutoSync } from "@/lib/liveSync";
+import { downloadSummaryCsvReport, openSummaryPrintReport } from "@/lib/dashboardReport";
 import {
   fmtNum,
   loadStockWithBalances,
@@ -125,7 +126,7 @@ export default function DashboardPage() {
     for (let from = 0; from < 15000; from += pageSize) {
       let q = supabase
         .from("order_lines")
-        .select("id, order_id, article_text, quantite, defective_qty, defective_reason, technique, attributes, etat, origin, infographe_id, serigraphe_id, photographer_id, orders!inner(id, date, priority, archived, channel_id, created_by_account_id, customers(name), channels(name, color))")
+        .select("id, order_id, article_text, details, qty_detail, quantite, defective_qty, defective_reason, etat_worker_name, etat_history, technique, attributes, etat, origin, infographe_id, serigraphe_id, photographer_id, orders!inner(id, order_no, date, due_date, notes, priority, archived, channel_id, created_by_account_id, customers(name), channels(name, color))")
         .eq("orders.archived", false)
         .range(from, from + pageSize - 1);
       if (month !== "all") {
@@ -349,6 +350,46 @@ export default function DashboardPage() {
     }
     return Array.from(countMap.values()).sort((a, b) => b.count - a.count);
   }, [filteredLines, users]);
+
+  const movesInPeriod = useMemo(() => {
+    return moves.filter((m) => {
+      const d = String(m.created_at ?? "").slice(0, 10);
+      if (effectiveFrom && d < effectiveFrom) return false;
+      if (effectiveTo && d > effectiveTo) return false;
+      if (!effectiveFrom && !effectiveTo && month !== "all") {
+        const { start, end } = monthBounds(month);
+        if (d < start || d > end) return false;
+      }
+      return true;
+    });
+  }, [moves, effectiveFrom, effectiveTo, month]);
+
+  const reportPayload = useMemo(() => {
+    const periodLabel =
+      effectiveFrom || effectiveTo
+        ? `${effectiveFrom || "البداية"} ← ${effectiveTo || "اليوم"}`
+        : monthLabel(month);
+    return {
+      periodLabel,
+      generatedBy: me?.account?.label ?? me?.name ?? "المدير",
+      stats,
+      commercialStats,
+      channelChart,
+      techChart,
+      workerLoad,
+      defectiveList,
+      movesInPeriod,
+      stock,
+      filteredLines,
+      users,
+      accountsList,
+      effectiveFrom,
+      effectiveTo,
+    };
+  }, [
+    effectiveFrom, effectiveTo, month, me, stats, commercialStats, channelChart, techChart,
+    workerLoad, defectiveList, movesInPeriod, stock, filteredLines, users, accountsList,
+  ]);
 
   const stockBomSummary = useMemo(() => {
     const totalOnHand = stock.reduce((a, s) => a + Number(s.on_hand ?? 0), 0);
@@ -588,6 +629,22 @@ export default function DashboardPage() {
                 title="تحديث البيانات"
               >
                 ↻
+              </button>
+              <button
+                type="button"
+                onClick={() => downloadSummaryCsvReport(reportPayload)}
+                className="rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-extrabold text-white shadow-sm hover:bg-emerald-700"
+                title="تحميل ملف Excel/CSV شامل للفترة المحددة"
+              >
+                ⬇ تحميل تقرير Excel
+              </button>
+              <button
+                type="button"
+                onClick={() => openSummaryPrintReport(reportPayload)}
+                className="rounded-xl bg-slate-900 px-3 py-1.5 text-xs font-extrabold text-white shadow-sm hover:bg-slate-800"
+                title="فتح تقرير منسق للطباعة أو الحفظ بصيغة PDF"
+              >
+                🖨 تقرير PDF
               </button>
               {(dashSearch || datePreset !== "all" || fChannel || fTech || fEtat || fOrigin || fAccount) && (
                 <button
