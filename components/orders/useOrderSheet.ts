@@ -68,6 +68,7 @@ export function useOrderSheet(origin: "impression" | "serigraphie") {
   const [appendTarget, setAppendTarget] = useState<AppendOrderTarget | null>(null);
   const [editOrderTarget, setEditOrderTarget] = useState<EditOrderTarget | null>(null);
   const [defectiveTarget, setDefectiveTarget] = useState<any | null>(null);
+  const [etatTarget, setEtatTarget] = useState<{ line: any; newEtat: Etat } | null>(null);
   const [bomCache, setBomCache] = useState<BomCatalogCache | null>(null);
   const [photoModal, setPhotoModal] = useState<any | null>(null);
   const [editRemOrderId, setEditRemOrderId] = useState<string | null>(null);
@@ -114,7 +115,7 @@ export function useOrderSheet(origin: "impression" | "serigraphie") {
   const loadRows = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
     const selectStr =
-      "id, order_id, product_id, bom_version_id, article_text, details, quantite, qty_detail, defective_qty, defective_reason, defective_by_account_id, defective_at, technique, attributes, etat, design_state, infographe_id, serigraphe_id, photographer_id, remarque, montage_state, parent_line_id, origin, sort_order, created_at, orders!inner(id, order_no, date, due_date, priority, etat, notes, archived, channel_id, customer_id, commercial_id, created_by_account_id, photographer_id, created_at, customers(name), channels(id, name, color)), assets(id, kind, file_url), external_jobs(id, destination, sent_date, return_date)";
+      "id, order_id, product_id, bom_version_id, article_text, details, quantite, qty_detail, defective_qty, defective_reason, defective_by_account_id, defective_at, etat_worker_name, etat_updated_at, technique, attributes, etat, design_state, infographe_id, serigraphe_id, photographer_id, remarque, montage_state, parent_line_id, origin, sort_order, created_at, orders!inner(id, order_no, date, due_date, priority, etat, notes, archived, channel_id, customer_id, commercial_id, created_by_account_id, photographer_id, created_at, customers(name), channels(id, name, color)), assets(id, kind, file_url), external_jobs(id, destination, sent_date, return_date)";
 
     let combined: any[] = [];
     let carried = 0;
@@ -500,26 +501,51 @@ export function useOrderSheet(origin: "impression" | "serigraphie") {
     );
   };
 
-  // تحديث حالة منتج واحد فقط مع بقائه ظاهراً ضمن طلبات الزبون حتى إتمام الطلب كاملاً
-  const updateLineEtat = async (line: any, newEtat: Etat) => {
+  const requestEtatChange = (line: any, newEtat: Etat) => {
     if (line.etat === newEtat) return;
     if (!canChangeOrderEtat(line.orders)) {
       notifyToast("لا يمكنك تغيير حالة طلب أدخله كومرسيال آخر", "err");
       return;
     }
+    setEtatTarget({ line, newEtat });
+  };
+
+  // تحديث حالة منتج واحد فقط مع إلزامية اسم العامل وبقائه ظاهراً حتى إتمام الطلب كاملاً
+  const updateLineEtat = async (line: any, newEtat: Etat, workerName: string): Promise<boolean> => {
+    if (line.etat === newEtat) return true;
+    const cleanWorker = workerName.trim();
+    if (!cleanWorker) {
+      notifyToast("يرجى كتابة اسم العامل لتغيير الحالة", "err");
+      return false;
+    }
+    if (!canChangeOrderEtat(line.orders)) {
+      notifyToast("لا يمكنك تغيير حالة طلب أدخله كومرسيال آخر", "err");
+      return false;
+    }
     const stockRes = await syncStockForOrderLine(line, newEtat);
     if (!stockRes.ok) {
       notifyToast(stockRes.warning ?? "رصيد المخزون غير كافٍ", "err");
-      return;
+      return false;
     }
     if (stockRes.warning) notifyToast(stockRes.warning, "err");
     if (newEtat === "imprime" || newEtat === "en_cours" || newEtat === "annule" || newEtat === "finie") loadMeta();
 
-    const { error } = await supabase.from("order_lines").update({ etat: newEtat }).eq("id", line.id);
+    const nowIso = new Date().toISOString();
+    const { error } = await supabase
+      .from("order_lines")
+      .update({ etat: newEtat, etat_worker_name: cleanWorker, etat_updated_at: nowIso })
+      .eq("id", line.id);
     if (error) {
       notifyToast(error.message, "err");
-      return;
+      return false;
     }
+    await supabase.from("status_log").insert({
+      order_line_id: line.id,
+      old_etat: line.etat,
+      new_etat: newEtat,
+      user_id: me?.id ?? null,
+      worker_name: cleanWorker,
+    });
     // نبقي حالة الطلب الإجمالية مفتوحة (en_cours) أثناء العمل حتى يضغط المستخدم "إتمام الطلب"
     const nextOrderEtat =
       line.orders?.etat === "en_attente" && (newEtat === "imprime" || newEtat === "en_cours" || newEtat === "finie")
@@ -534,9 +560,6 @@ export function useOrderSheet(origin: "impression" | "serigraphie") {
       customerName: line.orders?.customers?.name ?? "",
       priority: line.orders?.priority,
     });
-    if (newEtat === "finie") {
-      // إشعار Vidéographe يُرسل فقط عند إتمام الطلب كاملاً، وليس لكل منتج منفرد
-    }
     setRows((prev) =>
       prev.map((x) => {
         if (x.id === line.id) {
@@ -548,13 +571,21 @@ export function useOrderSheet(origin: "impression" | "serigraphie") {
             nextAttrs.stock_deducted = false;
             nextAttrs.stock_reserved = false;
           }
-          return { ...x, etat: newEtat, attributes: nextAttrs, orders: { ...x.orders, etat: nextOrderEtat ?? x.orders?.etat } };
+          return {
+            ...x,
+            etat: newEtat,
+            etat_worker_name: cleanWorker,
+            etat_updated_at: nowIso,
+            attributes: nextAttrs,
+            orders: { ...x.orders, etat: nextOrderEtat ?? x.orders?.etat },
+          };
         }
         if (x.order_id === line.order_id && nextOrderEtat) return { ...x, orders: { ...x.orders, etat: nextOrderEtat } };
         return x;
       })
     );
-    notifyToast(`تم تحديث "${line.article_text}" → ${ETAT_LABEL[newEtat]}`);
+    notifyToast(`تم تحديث "${line.article_text}" → ${ETAT_LABEL[newEtat]} (${cleanWorker})`);
+    return true;
   };
 
   // إتمام طلب الزبون كاملاً (إغلاق الطلب بعد انتهاء كافة أصنافه)
@@ -899,7 +930,7 @@ export function useOrderSheet(origin: "impression" | "serigraphie") {
     canViewPage, canCreate, canEdit, canEditOthers, canChangeEtat, canComplete,
     canDeleteOrArchive, canUpload, canRecordDefective, canExport, canOverrideStock, canModifyOrder, canChangeOrderEtat, canCompleteThisOrder, canPickSerigraphe,
     // نوافذ ومودالات
-    drawerOpen, setDrawerOpen, appendTarget, setAppendTarget, editOrderTarget, setEditOrderTarget, defectiveTarget, setDefectiveTarget,
+    drawerOpen, setDrawerOpen, appendTarget, setAppendTarget, editOrderTarget, setEditOrderTarget, defectiveTarget, setDefectiveTarget, etatTarget, setEtatTarget,
     photoModal, setPhotoModal,
     // محررات سريعة
     editRemOrderId, setEditRemOrderId, editRemVal, setEditRemVal,
@@ -908,7 +939,7 @@ export function useOrderSheet(origin: "impression" | "serigraphie") {
     editQtyId, setEditQtyId, editQtyVal, setEditQtyVal,
     // إجراءات
     loadMeta, loadRows, notifyToast, toast,
-    updateLineEtat, completeWholeOrder, reopenOrder, updateOrderInfographe, toggleOrderDesignApproved,
+    requestEtatChange, updateLineEtat, completeWholeOrder, reopenOrder, updateOrderInfographe, toggleOrderDesignApproved,
     updateOrderPhotographer, updateOrderRemarque, updateLineRemarque, toggleOrderMontage, patchLine, saveDefective, toggleUrgent,
     archiveOrder, moveQueue, addSeparator, triggerPhotoUpload, handlePhotoFile, fileRef,
     exportCsv, pushToUsers, userMap,

@@ -10,7 +10,7 @@ export default function OrdersTableView({ sheet, visibleGroups }: { sheet: Order
     accountLabels, stockItems, bomCache, envOptions, unifiedDestinations,
     infographes, serigraphes, photographers,
     canCreate, canChangeEtat, canComplete, canDeleteOrArchive, canUpload, canRecordDefective, canModifyOrder, canChangeOrderEtat, canCompleteThisOrder, canPickSerigraphe,
-    updateLineEtat, completeWholeOrder, reopenOrder, updateOrderInfographe, toggleOrderDesignApproved,
+    requestEtatChange, completeWholeOrder, reopenOrder, updateOrderInfographe, toggleOrderDesignApproved,
     updateOrderPhotographer, updateOrderRemarque, toggleOrderMontage, patchLine, toggleUrgent,
     archiveOrder, moveQueue, pushToUsers, triggerPhotoUpload, notifyToast,
     editArtId, setEditArtId, editArtVal, setEditArtVal,
@@ -482,12 +482,12 @@ export default function OrdersTableView({ sheet, visibleGroups }: { sheet: Order
                           </td>
                         )}
 
-                        {/* Etat (لكل منتج على حدة — مع خانة تم الطباعة قبل En cours) */}
+                        {/* Etat (لكل منتج على حدة — مع إلزامية اسم العامل عند التغيير) */}
                         <td className="px-1 py-1.5 align-top">
                           <select
                             disabled={!canChangeOrderEtat(g.order)}
                             value={r.etat}
-                            onChange={(e) => updateLineEtat(r, e.target.value as Etat)}
+                            onChange={(e) => requestEtatChange(r, e.target.value as Etat)}
                             className={"w-full rounded-full border px-1.5 py-0.5 text-[10px] font-bold outline-none disabled:opacity-70 " + ETAT_STYLE[r.etat as Etat]}
                           >
                             <option value="en_attente">En attente</option>
@@ -496,6 +496,11 @@ export default function OrdersTableView({ sheet, visibleGroups }: { sheet: Order
                             <option value="finie">Finie</option>
                             <option value="annule">Annulé</option>
                           </select>
+                          {r.etat_worker_name && (
+                            <div className="mt-0.5 truncate text-center text-[9px] font-bold text-slate-500" title={`آخر تغيير بواسطة: ${r.etat_worker_name}`}>
+                              👤 {r.etat_worker_name}
+                            </div>
+                          )}
                         </td>
 
                         {/* Remarque + Montage (مرة واحدة للزبون) */}

@@ -9,7 +9,7 @@ export default function OrdersCardsView({ sheet, visibleGroups }: { sheet: Order
     infographes, serigraphes,
     canCreate, canChangeEtat, canComplete, canUpload, canRecordDefective, canModifyOrder, canChangeOrderEtat, canCompleteThisOrder, canPickSerigraphe,
     updateOrderInfographe, toggleOrderMontage, completeWholeOrder,
-    updateLineEtat, patchLine, moveQueue,
+    requestEtatChange, patchLine, moveQueue,
     setAppendTarget, setEditOrderTarget, setDefectiveTarget, setDrawerOpen, setPhotoModal, triggerPhotoUpload,
   } = sheet;
 
@@ -160,7 +160,7 @@ export default function OrdersCardsView({ sheet, visibleGroups }: { sheet: Order
                             <select
                               disabled={!canChangeOrderEtat(g.order)}
                               value={r.etat}
-                              onChange={(e) => updateLineEtat(r, e.target.value as Etat)}
+                              onChange={(e) => requestEtatChange(r, e.target.value as Etat)}
                               className={"rounded-full border px-2.5 py-0.5 text-[11px] font-bold disabled:opacity-70 " + ETAT_STYLE[r.etat as Etat]}
                             >
                               <option value="en_attente">En attente</option>
@@ -169,6 +169,11 @@ export default function OrdersCardsView({ sheet, visibleGroups }: { sheet: Order
                               <option value="finie">Finie</option>
                               <option value="annule">Annulé</option>
                             </select>
+                            {r.etat_worker_name && (
+                              <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-600">
+                                👤 {r.etat_worker_name}
+                              </span>
+                            )}
                             {origin === "serigraphie" && (
                               <>
                                 <button onClick={() => moveQueue(r.id, -1)} className="rounded border border-slate-200 bg-white px-2 py-0.5 text-xs">▲</button>

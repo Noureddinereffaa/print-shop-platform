@@ -2,6 +2,7 @@
 import QuickOrderDrawer from "@/components/QuickOrderDrawer";
 import PhotoModal from "@/components/orders/PhotoModal";
 import DefectiveModal from "@/components/orders/DefectiveModal";
+import EtatWorkerModal from "@/components/orders/EtatWorkerModal";
 import TableView from "@/components/orders/OrdersTableView";
 import CardsView from "@/components/orders/OrdersCardsView";
 import { useOrderSheet } from "@/components/orders/useOrderSheet";
@@ -23,7 +24,7 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
     month, setMonth, setLimitShow, limitShow, pageSize, setPageSize, sortBy, setSortBy,
     stats, carriedCount, myOpenOrderCount, loading, filtered, groupedOrders,
     drawerOpen, setDrawerOpen, appendTarget, setAppendTarget, editOrderTarget, setEditOrderTarget,
-    defectiveTarget, setDefectiveTarget, saveDefective,
+    defectiveTarget, setDefectiveTarget, saveDefective, etatTarget, setEtatTarget, updateLineEtat,
     photoModal, setPhotoModal, loadRows, loadMeta, notifyToast,
     stockItems, bomCache, exportCsv,
   } = s;
@@ -414,6 +415,13 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
         line={defectiveTarget}
         onClose={() => setDefectiveTarget(null)}
         onSave={saveDefective}
+      />
+
+      <EtatWorkerModal
+        target={etatTarget}
+        users={users}
+        onClose={() => setEtatTarget(null)}
+        onConfirm={updateLineEtat}
       />
 
       <QuickOrderDrawer
