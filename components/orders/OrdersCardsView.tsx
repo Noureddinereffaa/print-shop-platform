@@ -151,9 +151,11 @@ export default function OrdersCardsView({ sheet, visibleGroups }: { sheet: Order
                         <div key={r.id} className={"px-3 py-2 " + (ETAT_ROW_BG[r.etat as Etat] ?? "")}>
                           <div className="flex items-center justify-between gap-2">
                             <div className="flex flex-wrap items-center gap-1.5">
-                              <span className={`rounded-full border px-2 py-0.5 text-[10px] font-extrabold ${getDestinationStyle(r.technique)}`}>
-                                {r.technique}
-                              </span>
+                              {origin === "impression" && (
+                                <span className={`rounded-full border px-2 py-0.5 text-[10px] font-extrabold ${getDestinationStyle(r.technique)}`}>
+                                  {r.technique}
+                                </span>
+                              )}
                               <div className="text-xs font-bold text-slate-800">
                                 <span>{r.article_text}</span>
                                 {r.details && (

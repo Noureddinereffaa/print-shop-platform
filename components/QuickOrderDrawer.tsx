@@ -875,7 +875,7 @@ export default function QuickOrderDrawer({
                     </div>
                   </div>
                   <div className="grid items-end gap-2 sm:grid-cols-12">
-                    <div className="sm:col-span-6">
+                    <div className={origin === "serigraphie" ? "sm:col-span-9" : "sm:col-span-6"}>
                       <SmartInput
                         label="الصنف (Article)"
                         required
@@ -895,7 +895,7 @@ export default function QuickOrderDrawer({
                         placeholder="اسم الصنف أو ابحث..."
                       />
                     </div>
-                    <div className="sm:col-span-2">
+                    <div className={origin === "serigraphie" ? "sm:col-span-3" : "sm:col-span-2"}>
                       <label className="mb-1 block text-xs font-bold text-slate-600">الكمية</label>
                       <input
                         value={l.quantite_raw}
@@ -904,23 +904,25 @@ export default function QuickOrderDrawer({
                         className="w-full rounded-xl border border-slate-300 px-2.5 py-2 text-sm font-bold outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-100"
                       />
                     </div>
-                    <div className="sm:col-span-4">
-                      <label className="mb-1 block text-xs font-bold text-slate-600">Déstiner à / الوجهة</label>
-                      <select
-                        value={l.technique}
-                        onChange={(e) => setLine(i, { technique: e.target.value })}
-                        className={`w-full rounded-xl border px-2 py-2 text-xs font-extrabold outline-none focus:border-rose-500 ${getDestinationStyle(l.technique)}`}
-                      >
-                        {mergeUnifiedDestinations(techOptions, envOptions).map((t) => {
-                          const c = getDestinationOptionColors(t);
-                          return (
-                            <option key={t} value={t} style={{ backgroundColor: c.bg, color: c.color, fontWeight: 700 }}>
-                              {t}
-                            </option>
-                          );
-                        })}
-                      </select>
-                    </div>
+                    {origin === "impression" && (
+                      <div className="sm:col-span-4">
+                        <label className="mb-1 block text-xs font-bold text-slate-600">Déstiner à / الوجهة</label>
+                        <select
+                          value={l.technique}
+                          onChange={(e) => setLine(i, { technique: e.target.value })}
+                          className={`w-full rounded-xl border px-2 py-2 text-xs font-extrabold outline-none focus:border-rose-500 ${getDestinationStyle(l.technique)}`}
+                        >
+                          {mergeUnifiedDestinations(techOptions, envOptions).map((t) => {
+                            const c = getDestinationOptionColors(t);
+                            return (
+                              <option key={t} value={t} style={{ backgroundColor: c.bg, color: c.color, fontWeight: 700 }}>
+                                {t}
+                              </option>
+                            );
+                          })}
+                        </select>
+                      </div>
+                    )}
                   </div>
 
                   {/* تفاصيل إضافية واحدة للمنتج + صورة Mockup أولية (اختيارية) */}

@@ -30,7 +30,7 @@ export default function OrdersTableView({ sheet, visibleGroups }: { sheet: Order
                   <th className="w-[78px] px-1.5 py-2">Date</th>
                   <th className="w-[92px] px-1.5 py-2">Page</th>
                   <th className="w-[132px] px-1.5 py-2">Client</th>
-                  <th className="w-[106px] px-1 py-2">Déstiner à</th>
+                  {origin === "impression" && <th className="w-[106px] px-1 py-2">Déstiner à</th>}
                   <th className="w-[86px] px-1 py-2">Infographe</th>
                   <th className="px-2 py-2">Article</th>
                   <th className="w-[58px] px-1 py-2 text-center">Qté</th>
@@ -251,7 +251,8 @@ export default function OrdersTableView({ sheet, visibleGroups }: { sheet: Order
                           </td>
                         )}
 
-                        {/* Déstiner à الموحد بألوان واضحة أمام اسم الزبون */}
+                        {/* Déstiner à الموحد بألوان واضحة أمام اسم الزبون (صفحة Impression فقط) */}
+                        {origin === "impression" && (
                         <td className="px-1 py-1.5 align-top">
                           <select
                             disabled={!editableOrder}
@@ -310,6 +311,7 @@ export default function OrdersTableView({ sheet, visibleGroups }: { sheet: Order
                             })}
                           </select>
                         </td>
+                        )}
 
                         {/* Infographe (مرة واحدة للزبون + شارة BAT) */}
                         {isFirst && (
