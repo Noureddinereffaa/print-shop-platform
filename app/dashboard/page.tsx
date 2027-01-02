@@ -12,6 +12,7 @@ import {
 import { supabase } from "@/lib/supabase";
 import { getMe } from "@/lib/me";
 import AdminPanel from "@/components/AdminPanel";
+import { getSheetMonths, monthBounds } from "@/lib/orderSheetHelpers";
 import {
   fmtNum,
   loadStockWithBalances,
@@ -20,27 +21,7 @@ import {
   StockRow,
 } from "@/lib/shop";
 
-const MONTHS_DASH = [
-  "2026-12",
-  "2026-11",
-  "2026-10",
-  "2026-09",
-  "2026-08",
-  "2026-07",
-  "2026-06",
-  "2026-05",
-  "2026-04",
-  "2026-03",
-  "2026-02",
-  "2026-01",
-  "all",
-];
-
-function monthRange(ym: string) {
-  const [y, m] = ym.split("-").map(Number);
-  const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
-  return { start: `${ym}-01`, end: `${ym}-${String(last).padStart(2, "0")}` };
-}
+const MONTHS_DASH = [...getSheetMonths(), "all"];
 
 export default function DashboardPage() {
   const [tab, setTab] = useState<"summary" | "stock" | "admin">("summary");
@@ -68,6 +49,7 @@ export default function DashboardPage() {
   const [moves, setMoves] = useState<any[]>([]);
   const [stockSearch, setStockSearch] = useState("");
   const [stockFamily, setStockFamily] = useState("all");
+  const [onlyLowStock, setOnlyLowStock] = useState(false);
   const [moveFor, setMoveFor] = useState<StockRow | null>(null);
   const [moveDir, setMoveDir] = useState<"in" | "out" | "adjust_plus" | "adjust_minus">("in");
   const [moveQty, setMoveQty] = useState("");
@@ -114,11 +96,11 @@ export default function DashboardPage() {
     for (let from = 0; from < 15000; from += pageSize) {
       let q = supabase
         .from("order_lines")
-        .select("id, quantite, technique, etat, origin, infographe_id, serigraphe_id, photographer_id, orders!inner(date, priority, archived, channel_id, channels(name, color))")
+        .select("id, article_text, quantite, defective_qty, defective_reason, technique, etat, origin, infographe_id, serigraphe_id, photographer_id, orders!inner(date, priority, archived, channel_id, customers(name), channels(name, color))")
         .eq("orders.archived", false)
         .range(from, from + pageSize - 1);
       if (month !== "all") {
-        const { start, end } = monthRange(month);
+        const { start, end } = monthBounds(month);
         q = q.gte("orders.date", start).lte("orders.date", end);
       }
       const { data: ls, error: lsErr } = await q;
@@ -158,14 +140,28 @@ export default function DashboardPage() {
   }, [loadAll]);
 
   const stats = useMemo(() => {
+    const defectiveLines = lines.filter((l) => Number(l.defective_qty ?? 0) > 0);
+    const defectiveTotal = defectiveLines.reduce((acc, l) => acc + Number(l.defective_qty ?? 0), 0);
     return {
       attente: lines.filter((l) => l.etat === "en_attente").length,
+      imprime: lines.filter((l) => l.etat === "imprime").length,
       cours: lines.filter((l) => l.etat === "en_cours").length,
       urgent: lines.filter((l) => l.orders?.priority === "urgent" && !["finie", "annule"].includes(l.etat)).length,
       finie: lines.filter((l) => l.etat === "finie").length,
       annule: lines.filter((l) => l.etat === "annule").length,
+      defectiveTotal,
+      defectiveCount: defectiveLines.length,
     };
   }, [lines]);
+
+  const defectiveList = useMemo(
+    () =>
+      lines
+        .filter((l) => Number(l.defective_qty ?? 0) > 0)
+        .sort((a, b) => Number(b.defective_qty ?? 0) - Number(a.defective_qty ?? 0))
+        .slice(0, 15),
+    [lines]
+  );
 
   const channelChart = useMemo(() => {
     const m = new Map<string, number>();
@@ -194,7 +190,7 @@ export default function DashboardPage() {
   }, [lines]);
 
   const workerLoad = useMemo(() => {
-    const open = lines.filter((l) => l.etat === "en_attente" || l.etat === "en_cours");
+    const open = lines.filter((l) => l.etat === "en_attente" || l.etat === "imprime" || l.etat === "en_cours");
     const uMap = new Map(users.map((u) => [u.id, u]));
     const countMap = new Map<string, { name: string; role: string; count: number }>();
     for (const l of open) {
@@ -211,16 +207,19 @@ export default function DashboardPage() {
   }, [lines, users]);
 
   const lowStock = useMemo(() => stock.filter((s) => s.available <= s.min_qty), [stock]);
+  const warnStock = useMemo(() => stock.filter((s) => s.available > s.min_qty && s.available <= s.min_qty * 1.5), [stock]);
+  const okStockCount = Math.max(0, stock.length - lowStock.length - warnStock.length);
 
   const filteredStock = useMemo(() => {
     const q = stockSearch.trim().toLowerCase();
     return stock.filter((s) => {
+      if (onlyLowStock && s.available > s.min_qty) return false;
       const fam = s.attributes?.family ?? "أخرى";
       if (stockFamily !== "all" && fam !== stockFamily) return false;
       if (q && !`${s.name} ${fam} ${s.attributes?.dimension ?? ""}`.toLowerCase().includes(q)) return false;
       return true;
     });
-  }, [stock, stockSearch, stockFamily]);
+  }, [stock, stockSearch, stockFamily, onlyLowStock]);
 
   const submitMove = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -351,16 +350,18 @@ export default function DashboardPage() {
             ))}
           </div>
 
-          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-5">
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-7">
             {[
               { l: "En attente", v: stats.attente, c: "bg-white border-slate-200 text-slate-800" },
+              { l: "Imprimé", v: stats.imprime, c: "bg-indigo-50 border-indigo-200 text-indigo-800" },
               { l: "En cours", v: stats.cours, c: "bg-amber-50 border-amber-200 text-amber-800" },
               { l: "عاجل / متأخر", v: stats.urgent, c: "bg-red-50 border-red-200 text-red-700" },
               { l: "Finie", v: stats.finie, c: "bg-emerald-50 border-emerald-200 text-emerald-800" },
               { l: "Annulé", v: stats.annule, c: "bg-rose-50 border-rose-200 text-rose-700" },
+              { l: `منتجات فاسدة (${stats.defectiveCount})`, v: stats.defectiveTotal, c: "bg-orange-50 border-orange-200 text-orange-800" },
             ].map((k) => (
               <div key={k.l} className={`rounded-2xl border p-3.5 shadow-sm ${k.c}`}>
-                <div className="text-2xl font-black">{loading ? "…" : fmtNum(k.v)}</div>
+                <div className="text-2xl font-black tabular-nums">{loading ? "…" : fmtNum(k.v)}</div>
                 <div className="mt-0.5 text-xs font-bold opacity-80">{k.l}</div>
               </div>
             ))}
@@ -398,11 +399,11 @@ export default function DashboardPage() {
             </div>
           </div>
 
-          <div className="grid gap-4 lg:grid-cols-3">
+          <div className="grid gap-4 lg:grid-cols-2">
             {/* ضغط العمل على الفريق */}
             <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
               <div className="mb-2.5 text-sm font-extrabold text-slate-800">ضغط العمل الحالي للفريق</div>
-              <div className="space-y-1.5">
+              <div className="max-h-64 space-y-1.5 overflow-y-auto">
                 {workerLoad.length === 0 && <div className="text-xs text-slate-400">لا توجد مهام مفتوحة مسندة</div>}
                 {workerLoad.map((w) => (
                   <div key={w.name} className="flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2 text-xs">
@@ -416,10 +417,35 @@ export default function DashboardPage() {
               </div>
             </div>
 
+            {/* سجل المنتجات الفاسدة / التالف */}
+            <div className="rounded-2xl border border-orange-200 bg-white p-4 shadow-sm">
+              <div className="mb-2.5 flex items-center justify-between">
+                <span className="text-sm font-extrabold text-slate-800">⚠ المنتجات الفاسدة / التالف ({stats.defectiveCount})</span>
+                <span className="rounded-full bg-orange-100 px-2.5 py-0.5 text-[11px] font-extrabold text-orange-800">
+                  الإجمالي: {fmtNum(stats.defectiveTotal)} قطعة
+                </span>
+              </div>
+              <div className="max-h-64 space-y-1.5 overflow-y-auto">
+                {defectiveList.length === 0 && <div className="text-xs text-slate-400">لا توجد منتجات فاسدة مسجلة في هذه الفترة</div>}
+                {defectiveList.map((d) => (
+                  <div key={d.id} className="flex items-center justify-between gap-2 rounded-xl border border-orange-100 bg-orange-50/50 px-3 py-2 text-xs">
+                    <div className="min-w-0">
+                      <div className="truncate font-bold text-slate-800">{d.orders?.customers?.name} — {d.article_text}</div>
+                      {d.defective_reason && <div className="truncate text-[11px] text-orange-800">{d.defective_reason}</div>}
+                    </div>
+                    <span className="shrink-0 rounded-lg bg-rose-600 px-2 py-0.5 font-mono text-[11px] font-extrabold text-white">
+                      {fmtNum(d.defective_qty)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+
             {/* طلبات منتهية بانتظار التصوير */}
             <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
               <div className="mb-2.5 text-sm font-extrabold text-slate-800">📷 منتهية بانتظار Video/Photo ({photoQueue.length})</div>
               <div className="max-h-64 space-y-1.5 overflow-y-auto">
+                {photoQueue.length === 0 && <div className="text-xs text-slate-400">لا توجد طلبات بانتظار التصوير</div>}
                 {photoQueue.slice(0, 15).map((q) => (
                   <div key={q.id} className="rounded-xl border border-slate-100 bg-slate-50 px-3 py-2 text-xs">
                     <div className="font-bold text-slate-800">{q.orders?.customers?.name}</div>
@@ -461,6 +487,25 @@ export default function DashboardPage() {
       {/* ================= TAB 2: STOCK ================= */}
       {tab === "stock" && (
         <div className="space-y-4">
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+            <div className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm">
+              <div className="text-2xl font-black tabular-nums text-slate-900">{fmtNum(stock.length)}</div>
+              <div className="mt-0.5 text-xs font-bold text-slate-500">إجمالي أصناف المخزون</div>
+            </div>
+            <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-3.5 shadow-sm">
+              <div className="text-2xl font-black tabular-nums text-emerald-800">{fmtNum(okStockCount)}</div>
+              <div className="mt-0.5 text-xs font-bold text-emerald-700">متوفر بشكل جيد</div>
+            </div>
+            <div className="rounded-2xl border border-amber-200 bg-amber-50 p-3.5 shadow-sm">
+              <div className="text-2xl font-black tabular-nums text-amber-800">{fmtNum(warnStock.length)}</div>
+              <div className="mt-0.5 text-xs font-bold text-amber-700">قريب من الحد الأدنى</div>
+            </div>
+            <div className="rounded-2xl border border-red-200 bg-red-50 p-3.5 shadow-sm">
+              <div className="text-2xl font-black tabular-nums text-red-700">{fmtNum(lowStock.length)}</div>
+              <div className="mt-0.5 text-xs font-bold text-red-700">تحت الحد الأدنى (نواقص)</div>
+            </div>
+          </div>
+
           {lowStock.length > 0 && (
             <div className="rounded-2xl border border-red-200 bg-red-50 p-3.5 text-xs text-red-800">
               <div className="mb-1 font-extrabold">⚠ تنبيه نقص المخزون ({lowStock.length} صنف تحت الحد الأدنى) — قائمة الشراء المقترحة:</div>
@@ -476,12 +521,35 @@ export default function DashboardPage() {
 
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
             <div className="flex flex-wrap items-center gap-2">
-              <input
-                value={stockSearch}
-                onChange={(e) => setStockSearch(e.target.value)}
-                placeholder="🔍 بحث في المخزون (مقاس 30*40، Kraft، حبر...)"
-                className="min-w-[240px] rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs outline-none focus:border-rose-400 focus:bg-white"
-              />
+              <div className="relative min-w-[240px]">
+                <input
+                  value={stockSearch}
+                  onChange={(e) => setStockSearch(e.target.value)}
+                  placeholder="🔍 بحث في المخزون (مقاس 30*40، Kraft، حبر...)"
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 py-1.5 pr-3 pl-7 text-xs outline-none focus:border-rose-400 focus:bg-white"
+                />
+                {stockSearch && (
+                  <button
+                    type="button"
+                    onClick={() => setStockSearch("")}
+                    className="absolute left-2 top-1/2 -translate-y-1/2 text-[11px] font-bold text-slate-400 hover:text-slate-700"
+                  >
+                    ✕
+                  </button>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => setOnlyLowStock((v) => !v)}
+                className={
+                  "rounded-xl border px-3 py-1.5 text-xs font-bold transition " +
+                  (onlyLowStock
+                    ? "border-red-600 bg-red-600 text-white"
+                    : "border-red-200 bg-red-50 text-red-700 hover:bg-red-100")
+                }
+              >
+                ⚠ النواقص فقط ({lowStock.length})
+              </button>
               <div className="flex flex-wrap gap-1">
                 {["all", ...SAC_FAMILIES, "encre", "papier", "media", "support", "consommable", "outil"].map((fam) => {
                   const labels: Record<string, string> = {
@@ -519,9 +587,9 @@ export default function DashboardPage() {
           </div>
 
           <div className="grid gap-4 lg:grid-cols-3">
-            <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm lg:col-span-2">
+            <div className="max-h-[620px] overflow-auto rounded-2xl border border-slate-200 bg-white shadow-sm lg:col-span-2">
               <table className="w-full text-right text-xs">
-                <thead>
+                <thead className="sticky top-0 z-10">
                   <tr className="border-b border-slate-200 bg-slate-900 text-white">
                     <th className="px-3 py-2.5">الصنف</th>
                     <th className="px-3 py-2.5">المتاح الفعلي</th>
@@ -532,6 +600,13 @@ export default function DashboardPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
+                  {filteredStock.length === 0 && (
+                    <tr>
+                      <td colSpan={6} className="py-10 text-center text-xs font-semibold text-slate-400">
+                        لا توجد أصناف مطابقة للفلتر الحالي
+                      </td>
+                    </tr>
+                  )}
                   {filteredStock.map((s) => {
                     const isRed = s.available <= s.min_qty;
                     const isOrange = !isRed && s.available <= s.min_qty * 1.5;
