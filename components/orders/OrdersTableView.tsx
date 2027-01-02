@@ -1,7 +1,8 @@
 "use client";
 import { supabase } from "@/lib/supabase";
 import { computeBomRequirements } from "@/lib/bomEngine";
-import { Etat, ETAT_LABEL, ETAT_ROW_BG, ETAT_STYLE, fmtDateTime, fmtNum, getDestinationOptionColors, getDestinationSolidColor, matchStockBag, parseQtyInput } from "@/lib/shop";
+import { Etat, ETAT_LABEL, ETAT_ROW_BG, ETAT_STYLE, fmtDateTime, fmtNum, matchStockBag, parseQtyInput } from "@/lib/shop";
+import DestinationColorSelect from "@/components/DestinationColorSelect";
 import { OrderSheetController } from "@/components/orders/useOrderSheet";
 
 export default function OrdersTableView({ sheet, visibleGroups }: { sheet: OrderSheetController; visibleGroups: any[] }) {
@@ -254,11 +255,12 @@ export default function OrdersTableView({ sheet, visibleGroups }: { sheet: Order
                         {/* Déstiner à الموحد بألوان واضحة أمام اسم الزبون (صفحة Impression فقط) */}
                         {origin === "impression" && (
                         <td className="px-1 py-1.5 align-top">
-                          <select
+                          <DestinationColorSelect
                             disabled={!editableOrder}
                             value={destValue}
-                            onChange={async (e) => {
-                              const t = e.target.value;
+                            options={unifiedDestinations}
+                            size="table"
+                            onChange={async (t) => {
                               const isExternal = envOptions.includes(t);
                               const nextAttrs = { ...(r.attributes ?? {}), envoyer_pour: isExternal ? t : undefined };
                               await patchLine(r.id, { technique: t, attributes: nextAttrs });
@@ -294,27 +296,7 @@ export default function OrdersTableView({ sheet, visibleGroups }: { sheet: Order
                                 }
                               }
                             }}
-                            style={{
-                              backgroundColor: getDestinationSolidColor(destValue),
-                              borderColor: getDestinationSolidColor(destValue),
-                              color: "#ffffff",
-                            }}
-                            className="w-full cursor-pointer rounded-lg border px-2 py-1 text-center text-[10px] font-extrabold shadow-sm outline-none transition hover:opacity-90 disabled:cursor-default disabled:opacity-80"
-                          >
-                            {!unifiedDestinations.includes(destValue) && destValue && (
-                              <option value={destValue} style={{ backgroundColor: getDestinationOptionColors(destValue).bg, color: getDestinationOptionColors(destValue).color }}>
-                                {destValue}
-                              </option>
-                            )}
-                            {unifiedDestinations.map((t) => {
-                              const c = getDestinationOptionColors(t);
-                              return (
-                                <option key={t} value={t} style={{ backgroundColor: c.bg, color: c.color, fontWeight: 700 }}>
-                                  {t}
-                                </option>
-                              );
-                            })}
-                          </select>
+                          />
                         </td>
                         )}
 

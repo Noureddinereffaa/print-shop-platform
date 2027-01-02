@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { getMe } from "@/lib/me";
 import SmartInput, { SmartOption } from "@/components/SmartInput";
+import DestinationColorSelect from "@/components/DestinationColorSelect";
 import {
   Etat,
   TECHNIQUES,
@@ -11,8 +12,6 @@ import {
   SAC_FAMILIES,
   SAC_DIMS,
   SAC_COLORS,
-  getDestinationOptionColors,
-  getDestinationSolidColor,
   mergeUnifiedDestinations,
   parseSacSpecs,
   parseQtyInput,
@@ -916,25 +915,12 @@ export default function QuickOrderDrawer({
                     {origin === "impression" && (
                       <div className="sm:col-span-4">
                         <label className="mb-1 block text-xs font-bold text-slate-600">Déstiner à / الوجهة</label>
-                        <select
+                        <DestinationColorSelect
                           value={l.technique}
-                          onChange={(e) => setLine(i, { technique: e.target.value })}
-                          style={{
-                            backgroundColor: getDestinationSolidColor(l.technique),
-                            borderColor: getDestinationSolidColor(l.technique),
-                            color: "#ffffff",
-                          }}
-                          className="w-full cursor-pointer rounded-xl border px-2.5 py-2 text-xs font-extrabold shadow-sm outline-none transition hover:opacity-95"
-                        >
-                          {mergeUnifiedDestinations(techOptions, envOptions).map((t) => {
-                            const c = getDestinationOptionColors(t);
-                            return (
-                              <option key={t} value={t} style={{ backgroundColor: c.bg, color: c.color, fontWeight: 700 }}>
-                                {t}
-                              </option>
-                            );
-                          })}
-                        </select>
+                          options={mergeUnifiedDestinations(techOptions, envOptions)}
+                          size="form"
+                          onChange={(t) => setLine(i, { technique: t })}
+                        />
                       </div>
                     )}
                   </div>
