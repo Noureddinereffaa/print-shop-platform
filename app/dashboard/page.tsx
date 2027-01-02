@@ -40,9 +40,21 @@ export default function DashboardPage() {
   // بيانات الملخص
   const [lines, setLines] = useState<any[]>([]);
   const [users, setUsers] = useState<any[]>([]);
+  const [accountsList, setAccountsList] = useState<any[]>([]);
   const [channels, setChannels] = useState<any[]>([]);
   const [externalJobs, setExternalJobs] = useState<any[]>([]);
   const [photoQueue, setPhotoQueue] = useState<any[]>([]);
+
+  // فلاتر الملخص الاحترافية
+  const [dashSearch, setDashSearch] = useState("");
+  const [datePreset, setDatePreset] = useState<"all" | "today" | "yesterday" | "this_week" | "last_7" | "last_30" | "custom">("all");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
+  const [fChannel, setFChannel] = useState("");
+  const [fTech, setFTech] = useState("");
+  const [fEtat, setFEtat] = useState("");
+  const [fAccount, setFAccount] = useState("");
+  const [fOrigin, setFOrigin] = useState("");
 
   // بيانات المخزون
   const [stock, setStock] = useState<StockRow[]>([]);
@@ -68,7 +80,7 @@ export default function DashboardPage() {
 
   const loadAll = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
-    const [u, us, ch, st, mv, ej, pq, pr, al] = await Promise.all([
+    const [u, us, ch, st, mv, ej, pq, pr, al, accRes] = await Promise.all([
       getMe(),
       supabase.from("users").select("*").order("name"),
       supabase.from("channels").select("*").order("name"),
@@ -78,10 +90,12 @@ export default function DashboardPage() {
       supabase.from("order_lines").select("id, article_text, quantite, etat, origin, photographer_id, orders(date, customers(name)), assets(id)").eq("etat", "finie").not("photographer_id", "is", null).order("created_at", { ascending: false }).limit(60),
       supabase.from("products").select("id, name, category, default_technique, unit, attributes_json").order("name").limit(300),
       supabase.from("audit_log").select("*, users(name)").order("at", { ascending: false }).limit(30),
+      fetch("/api/auth/accounts", { cache: "no-store" }).then((r) => (r.ok ? r.json() : { accounts: [] })).catch(() => ({ accounts: [] })),
     ]);
 
     setMe(u);
     setUsers(us.data ?? []);
+    setAccountsList(accRes?.accounts ?? []);
     setChannels(ch.data ?? []);
     setStock(st);
     setMoves(mv.data ?? []);
@@ -96,7 +110,7 @@ export default function DashboardPage() {
     for (let from = 0; from < 15000; from += pageSize) {
       let q = supabase
         .from("order_lines")
-        .select("id, article_text, quantite, defective_qty, defective_reason, technique, etat, origin, infographe_id, serigraphe_id, photographer_id, orders!inner(date, priority, archived, channel_id, customers(name), channels(name, color))")
+        .select("id, order_id, article_text, quantite, defective_qty, defective_reason, technique, etat, origin, infographe_id, serigraphe_id, photographer_id, orders!inner(id, date, priority, archived, channel_id, created_by_account_id, customers(name), channels(name, color))")
         .eq("orders.archived", false)
         .range(from, from + pageSize - 1);
       if (month !== "all") {
@@ -139,33 +153,139 @@ export default function DashboardPage() {
     };
   }, [loadAll]);
 
-  const stats = useMemo(() => {
-    const defectiveLines = lines.filter((l) => Number(l.defective_qty ?? 0) > 0);
-    const defectiveTotal = defectiveLines.reduce((acc, l) => acc + Number(l.defective_qty ?? 0), 0);
-    return {
-      attente: lines.filter((l) => l.etat === "en_attente").length,
-      imprime: lines.filter((l) => l.etat === "imprime").length,
-      cours: lines.filter((l) => l.etat === "en_cours").length,
-      urgent: lines.filter((l) => l.orders?.priority === "urgent" && !["finie", "annule"].includes(l.etat)).length,
-      finie: lines.filter((l) => l.etat === "finie").length,
-      annule: lines.filter((l) => l.etat === "annule").length,
-      defectiveTotal,
-      defectiveCount: defectiveLines.length,
+  const { effectiveFrom, effectiveTo } = useMemo(() => {
+    const fmt = (d: Date) => {
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, "0");
+      const day = String(d.getDate()).padStart(2, "0");
+      return `${y}-${m}-${day}`;
     };
+    const now = new Date();
+    const today = fmt(now);
+    if (datePreset === "today") return { effectiveFrom: today, effectiveTo: today };
+    if (datePreset === "yesterday") {
+      const y = new Date(now);
+      y.setDate(y.getDate() - 1);
+      const ys = fmt(y);
+      return { effectiveFrom: ys, effectiveTo: ys };
+    }
+    if (datePreset === "this_week") {
+      const start = new Date(now);
+      const diffToSat = (start.getDay() + 1) % 7;
+      start.setDate(start.getDate() - diffToSat);
+      return { effectiveFrom: fmt(start), effectiveTo: today };
+    }
+    if (datePreset === "last_7") {
+      const s = new Date(now);
+      s.setDate(s.getDate() - 6);
+      return { effectiveFrom: fmt(s), effectiveTo: today };
+    }
+    if (datePreset === "last_30") {
+      const s = new Date(now);
+      s.setDate(s.getDate() - 29);
+      return { effectiveFrom: fmt(s), effectiveTo: today };
+    }
+    if (datePreset === "custom") {
+      return { effectiveFrom: dateFrom || "", effectiveTo: dateTo || "" };
+    }
+    return { effectiveFrom: "", effectiveTo: "" };
+  }, [datePreset, dateFrom, dateTo]);
+
+  const dashTechOptions = useMemo(() => {
+    const s = new Set<string>();
+    for (const l of lines) if (l.technique) s.add(l.technique);
+    return Array.from(s).sort();
   }, [lines]);
+
+  const filteredLines = useMemo(() => {
+    const q = dashSearch.trim().toLowerCase();
+    return lines.filter((l) => {
+      if (fChannel && l.orders?.channel_id !== fChannel) return false;
+      if (fTech && l.technique !== fTech) return false;
+      if (fEtat && l.etat !== fEtat) return false;
+      if (fOrigin && l.origin !== fOrigin) return false;
+      if (fAccount && (l.orders?.created_by_account_id ?? "") !== fAccount) return false;
+      if (effectiveFrom && (l.orders?.date ?? "") < effectiveFrom) return false;
+      if (effectiveTo && (l.orders?.date ?? "") > effectiveTo) return false;
+      if (q) {
+        const hay = `${l.orders?.customers?.name ?? ""} ${l.article_text ?? ""} ${l.technique ?? ""} ${l.orders?.channels?.name ?? ""}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [lines, fChannel, fTech, fEtat, fOrigin, fAccount, effectiveFrom, effectiveTo, dashSearch]);
+
+  const stats = useMemo(() => {
+    const orderIds = new Set<string>();
+    let totalQty = 0;
+    let defectiveTotal = 0;
+    let defectiveCount = 0;
+    let activeNonCancelled = 0;
+    for (const l of filteredLines) {
+      if (l.order_id) orderIds.add(l.order_id);
+      if (l.etat !== "annule") {
+        totalQty += Number(l.quantite ?? 0);
+        activeNonCancelled++;
+      }
+      const dq = Number(l.defective_qty ?? 0);
+      if (dq > 0) {
+        defectiveTotal += dq;
+        defectiveCount++;
+      }
+    }
+    const finie = filteredLines.filter((l) => l.etat === "finie").length;
+    const completionPct = activeNonCancelled > 0 ? Math.round((finie / activeNonCancelled) * 100) : 0;
+    const defectivePct = totalQty > 0 ? Number(((defectiveTotal / totalQty) * 100).toFixed(1)) : 0;
+
+    return {
+      ordersCount: orderIds.size,
+      linesCount: filteredLines.length,
+      totalQty,
+      completionPct,
+      defectivePct,
+      attente: filteredLines.filter((l) => l.etat === "en_attente").length,
+      imprime: filteredLines.filter((l) => l.etat === "imprime").length,
+      cours: filteredLines.filter((l) => l.etat === "en_cours").length,
+      urgent: filteredLines.filter((l) => l.orders?.priority === "urgent" && !["finie", "annule"].includes(l.etat)).length,
+      finie,
+      annule: filteredLines.filter((l) => l.etat === "annule").length,
+      defectiveTotal,
+      defectiveCount,
+    };
+  }, [filteredLines]);
 
   const defectiveList = useMemo(
     () =>
-      lines
+      filteredLines
         .filter((l) => Number(l.defective_qty ?? 0) > 0)
         .sort((a, b) => Number(b.defective_qty ?? 0) - Number(a.defective_qty ?? 0))
         .slice(0, 15),
-    [lines]
+    [filteredLines]
   );
+
+  const commercialStats = useMemo(() => {
+    const accMap = new Map(accountsList.map((a) => [a.id, a.label]));
+    const byAcc = new Map<string, { label: string; orders: Set<string>; lines: number; qty: number; finie: number; open: number; defective: number }>();
+    for (const l of filteredLines) {
+      const aid = l.orders?.created_by_account_id || "__legacy__";
+      const label = aid === "__legacy__" ? "حساب سابق / النظام" : (accMap.get(aid) ?? "حساب آخر");
+      const cur = byAcc.get(aid) ?? { label, orders: new Set<string>(), lines: 0, qty: 0, finie: 0, open: 0, defective: 0 };
+      if (l.order_id) cur.orders.add(l.order_id);
+      cur.lines++;
+      if (l.etat !== "annule") cur.qty += Number(l.quantite ?? 0);
+      if (l.etat === "finie") cur.finie++;
+      else if (l.etat !== "annule") cur.open++;
+      cur.defective += Number(l.defective_qty ?? 0);
+      byAcc.set(aid, cur);
+    }
+    return Array.from(byAcc.values())
+      .map((x) => ({ ...x, ordersCount: x.orders.size }))
+      .sort((a, b) => b.ordersCount - a.ordersCount);
+  }, [filteredLines, accountsList]);
 
   const channelChart = useMemo(() => {
     const m = new Map<string, number>();
-    for (const l of lines) {
+    for (const l of filteredLines) {
       if (l.etat === "annule") continue;
       const n = l.orders?.channels?.name ?? "أخرى";
       m.set(n, (m.get(n) ?? 0) + Number(l.quantite ?? 0));
@@ -174,11 +294,11 @@ export default function DashboardPage() {
       .map(([name, الكمية]) => ({ name, الكمية }))
       .sort((a, b) => b.الكمية - a.الكمية)
       .slice(0, 8);
-  }, [lines]);
+  }, [filteredLines]);
 
   const techChart = useMemo(() => {
     const m = new Map<string, number>();
-    for (const l of lines) {
+    for (const l of filteredLines) {
       if (l.etat === "annule") continue;
       const t = l.technique || "Impression";
       m.set(t, (m.get(t) ?? 0) + 1);
@@ -187,10 +307,10 @@ export default function DashboardPage() {
       .map(([name, الطلبات]) => ({ name, الطلبات }))
       .sort((a, b) => b.الطلبات - a.الطلبات)
       .slice(0, 8);
-  }, [lines]);
+  }, [filteredLines]);
 
   const workerLoad = useMemo(() => {
-    const open = lines.filter((l) => l.etat === "en_attente" || l.etat === "imprime" || l.etat === "en_cours");
+    const open = filteredLines.filter((l) => l.etat === "en_attente" || l.etat === "imprime" || l.etat === "en_cours");
     const uMap = new Map(users.map((u) => [u.id, u]));
     const countMap = new Map<string, { name: string; role: string; count: number }>();
     for (const l of open) {
@@ -350,6 +470,130 @@ export default function DashboardPage() {
             ))}
           </div>
 
+          {/* شريط الفلترة الاحترافي للملخص */}
+          <div className="space-y-2 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative min-w-[200px] flex-1">
+                <input
+                  value={dashSearch}
+                  onChange={(e) => setDashSearch(e.target.value)}
+                  placeholder="🔍 بحث في الملخص: زبون، منتج، قناة، تقنية..."
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 py-1.5 pr-3 pl-7 text-xs outline-none focus:border-rose-400 focus:bg-white"
+                />
+                {dashSearch && (
+                  <button
+                    type="button"
+                    onClick={() => setDashSearch("")}
+                    className="absolute left-2 top-1/2 -translate-y-1/2 text-[11px] font-bold text-slate-400 hover:text-slate-700"
+                  >
+                    ✕
+                  </button>
+                )}
+              </div>
+              <select
+                value={datePreset}
+                onChange={(e) => {
+                  const v = e.target.value as any;
+                  setDatePreset(v);
+                  if (v !== "all" && month !== "all") setMonth("all");
+                }}
+                className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700"
+              >
+                <option value="all">📅 كل التواريخ</option>
+                <option value="today">اليوم</option>
+                <option value="yesterday">أمس</option>
+                <option value="this_week">هذا الأسبوع</option>
+                <option value="last_7">آخر 7 أيام</option>
+                <option value="last_30">آخر 30 يوماً</option>
+                <option value="custom">فترة مخصصة (من / إلى)</option>
+              </select>
+              <select value={fChannel} onChange={(e) => setFChannel(e.target.value)} className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium">
+                <option value="">كل القنوات</option>
+                {channels.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </select>
+              <select value={fTech} onChange={(e) => setFTech(e.target.value)} className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium">
+                <option value="">كل الوجهات</option>
+                {dashTechOptions.map((t) => <option key={t} value={t}>{t}</option>)}
+              </select>
+              <select value={fOrigin} onChange={(e) => setFOrigin(e.target.value)} className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium">
+                <option value="">كل الأقسام</option>
+                <option value="impression">Impression</option>
+                <option value="serigraphie">Sérigraphie</option>
+              </select>
+              <select value={fAccount} onChange={(e) => setFAccount(e.target.value)} className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium">
+                <option value="">كل الحسابات</option>
+                {accountsList.map((a) => <option key={a.id} value={a.id}>{a.label}</option>)}
+              </select>
+              <select value={fEtat} onChange={(e) => setFEtat(e.target.value)} className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium">
+                <option value="">كل الحالات</option>
+                <option value="en_attente">En attente</option>
+                <option value="imprime">Imprimé</option>
+                <option value="en_cours">En cours</option>
+                <option value="finie">Finie</option>
+                <option value="annule">Annulé</option>
+              </select>
+              <button
+                type="button"
+                onClick={() => loadAll(true)}
+                className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-600 hover:bg-slate-50"
+                title="تحديث البيانات"
+              >
+                ↻
+              </button>
+              {(dashSearch || datePreset !== "all" || fChannel || fTech || fEtat || fOrigin || fAccount) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDashSearch(""); setDatePreset("all"); setDateFrom(""); setDateTo("");
+                    setFChannel(""); setFTech(""); setFEtat(""); setFOrigin(""); setFAccount("");
+                  }}
+                  className="rounded-xl bg-rose-50 px-2.5 py-1.5 text-xs font-bold text-rose-600 hover:bg-rose-100"
+                >
+                  مسح ✕
+                </button>
+              )}
+            </div>
+
+            {(datePreset === "custom" || effectiveFrom || effectiveTo) && (
+              <div className="flex flex-wrap items-center gap-2 rounded-xl border border-indigo-100 bg-indigo-50/50 px-3 py-1.5 text-[11px]">
+                <span className="font-bold text-indigo-800">📅 النطاق الزمني:</span>
+                {datePreset === "custom" ? (
+                  <>
+                    <input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} className="rounded-lg border border-slate-200 bg-white px-2 py-0.5 text-xs font-bold" />
+                    <span className="text-slate-400">←</span>
+                    <input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} className="rounded-lg border border-slate-200 bg-white px-2 py-0.5 text-xs font-bold" />
+                  </>
+                ) : (
+                  <span className="font-mono font-bold text-indigo-900">{effectiveFrom} ← {effectiveTo}</span>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* المؤشرات التنفيذية للمدير */}
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-5">
+            <div className="rounded-2xl border border-slate-200 bg-slate-900 p-3.5 text-white shadow-sm">
+              <div className="text-2xl font-black tabular-nums">{loading ? "…" : fmtNum(stats.ordersCount)}</div>
+              <div className="mt-0.5 text-xs font-bold text-slate-300">إجمالي الطلبات (الزبائن)</div>
+            </div>
+            <div className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm">
+              <div className="text-2xl font-black tabular-nums text-slate-900">{loading ? "…" : fmtNum(stats.linesCount)}</div>
+              <div className="mt-0.5 text-xs font-bold text-slate-500">إجمالي الأصناف (المنتجات)</div>
+            </div>
+            <div className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm">
+              <div className="text-2xl font-black tabular-nums text-slate-900">{loading ? "…" : fmtNum(stats.totalQty)}</div>
+              <div className="mt-0.5 text-xs font-bold text-slate-500">إجمالي القطع المطلوبة</div>
+            </div>
+            <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-3.5 shadow-sm">
+              <div className="text-2xl font-black tabular-nums text-emerald-800">{loading ? "…" : `${stats.completionPct}%`}</div>
+              <div className="mt-0.5 text-xs font-bold text-emerald-700">نسبة الإنجاز (Finie)</div>
+            </div>
+            <div className="rounded-2xl border border-orange-200 bg-orange-50 p-3.5 shadow-sm">
+              <div className="text-2xl font-black tabular-nums text-orange-800">{loading ? "…" : `${stats.defectivePct}%`}</div>
+              <div className="mt-0.5 text-xs font-bold text-orange-700">نسبة التالف من القطع</div>
+            </div>
+          </div>
+
           <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-7">
             {[
               { l: "En attente", v: stats.attente, c: "bg-white border-slate-200 text-slate-800" },
@@ -476,6 +720,49 @@ export default function DashboardPage() {
                     >
                       تم الاستلام
                     </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* أداء الحسابات / الكومرسيال */}
+            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+              <div className="mb-2.5 text-sm font-extrabold text-slate-800">👤 نشاط الحسابات والكومرسيال</div>
+              <div className="max-h-64 space-y-1.5 overflow-y-auto">
+                {commercialStats.length === 0 && <div className="text-xs text-slate-400">لا توجد بيانات مطابقة</div>}
+                {commercialStats.map((c) => (
+                  <div key={c.label} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-100 bg-slate-50 px-3 py-2 text-xs">
+                    <div>
+                      <div className="font-extrabold text-slate-800">{c.label}</div>
+                      <div className="text-[10px] text-slate-500">
+                        {fmtNum(c.ordersCount)} طلب • {fmtNum(c.lines)} صنف • {fmtNum(c.qty)} قطعة
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1 text-[10px] font-bold">
+                      <span className="rounded bg-amber-100 px-1.5 py-0.5 text-amber-800">مفتوح: {c.open}</span>
+                      <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-emerald-800">منتهي: {c.finie}</span>
+                      {c.defective > 0 && <span className="rounded bg-rose-100 px-1.5 py-0.5 text-rose-700">فاسد: {fmtNum(c.defective)}</span>}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* سجل رقابة المدير (آخر التعديلات والحركات) */}
+            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+              <div className="mb-2.5 text-sm font-extrabold text-slate-800">🛡 آخر التعديلات والرقابة ({auditLogs.length})</div>
+              <div className="max-h-64 space-y-1.5 overflow-y-auto">
+                {auditLogs.length === 0 && <div className="text-xs text-slate-400">لا توجد حركات مسجلة</div>}
+                {auditLogs.slice(0, 15).map((a) => (
+                  <div key={a.id} className="flex items-center justify-between gap-2 rounded-xl border border-slate-100 bg-slate-50 px-3 py-2 text-xs">
+                    <div className="min-w-0">
+                      <div className="truncate font-bold text-slate-800">
+                        {a.users?.name ?? "النظام"} • <span className="font-mono text-rose-700">{a.action}</span> ({a.table_name})
+                      </div>
+                    </div>
+                    <span className="shrink-0 font-mono text-[10px] text-slate-400">
+                      {new Date(a.at).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}
+                    </span>
                   </div>
                 ))}
               </div>
