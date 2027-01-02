@@ -7,8 +7,8 @@ export default function OrdersCardsView({ sheet, visibleGroups }: { sheet: Order
     origin,
     accountLabels,
     infographes, serigraphes,
-    canCreate, canChangeEtat, canComplete, canUpload, canRecordDefective, canModifyOrder, canChangeOrderEtat, canCompleteThisOrder, canPickSerigraphe,
-    updateOrderInfographe, toggleOrderMontage, completeWholeOrder,
+    canCreate, canChangeEtat, canComplete, canUpload, canRecordDefective, canModifyOrder, canChangeOrderEtat, canCompleteThisOrder, canDeleteThisOrder, canPickSerigraphe,
+    updateOrderInfographe, toggleOrderMontage, completeWholeOrder, archiveOrder,
     requestEtatChange, patchLine, moveQueue,
     setAppendTarget, setEditOrderTarget, setDefectiveTarget, setDrawerOpen, setPhotoModal, triggerPhotoUpload,
   } = sheet;
@@ -129,6 +129,15 @@ export default function OrdersCardsView({ sheet, visibleGroups }: { sheet: Order
                           className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-[10px] font-bold text-slate-700"
                         >
                           ✏️ تعديل
+                        </button>
+                      )}
+                      {canDeleteThisOrder(g.order) && (
+                        <button
+                          onClick={() => archiveOrder(g)}
+                          className="rounded-lg border border-rose-200 bg-rose-50 px-2 py-1 text-[10px] font-bold text-rose-700"
+                          title="حذف الطلب نهائياً"
+                        >
+                          🗑 حذف
                         </button>
                       )}
                     </div>

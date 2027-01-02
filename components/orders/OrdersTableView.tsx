@@ -9,7 +9,7 @@ export default function OrdersTableView({ sheet, visibleGroups }: { sheet: Order
     origin,
     accountLabels, stockItems, bomCache, envOptions, unifiedDestinations,
     infographes, serigraphes, photographers,
-    canCreate, canChangeEtat, canComplete, canDeleteOrArchive, canUpload, canRecordDefective, canModifyOrder, canChangeOrderEtat, canCompleteThisOrder, canPickSerigraphe,
+    canCreate, canChangeEtat, canComplete, canDeleteOrArchive, canUpload, canRecordDefective, canModifyOrder, canChangeOrderEtat, canCompleteThisOrder, canDeleteThisOrder, canPickSerigraphe,
     requestEtatChange, completeWholeOrder, reopenOrder, updateOrderInfographe, toggleOrderDesignApproved,
     updateOrderPhotographer, updateOrderRemarque, toggleOrderMontage, patchLine, toggleUrgent,
     archiveOrder, moveQueue, pushToUsers, triggerPhotoUpload, notifyToast,
@@ -211,13 +211,13 @@ export default function OrdersTableView({ sheet, visibleGroups }: { sheet: Order
                                   + صنف
                                 </button>
                               )}
-                              {canDeleteOrArchive && editableOrder && (
+                              {canDeleteThisOrder(g.order) && (
                                 <button
                                   onClick={() => archiveOrder(g)}
-                                  className="rounded px-1 py-0.5 text-[9px] text-slate-300 hover:bg-rose-50 hover:text-rose-600"
-                                  title="أرشفة الطلب"
+                                  className="rounded px-1.5 py-0.5 text-[10px] font-bold text-rose-400 hover:bg-rose-50 hover:text-rose-600"
+                                  title="حذف الطلب نهائياً"
                                 >
-                                  ✕
+                                  🗑
                                 </button>
                               )}
                             </div>

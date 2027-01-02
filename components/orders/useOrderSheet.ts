@@ -298,6 +298,11 @@ export function useOrderSheet(origin: "impression" | "serigraphie") {
     if (isCommercial && !canModifyOrder(order)) return false;
     return true;
   };
+  const canDeleteThisOrder = (order: any) => {
+    if (isAdminAccount) return true;
+    if (isCommercial) return canModifyOrder(order);
+    return canDeleteOrArchive && canModifyOrder(order);
+  };
   const canPickSerigraphe = (order: any) => {
     if (isAdminAccount || me?.account?.group_type === "serigraphe" || me?.role === "serigraphe") return true;
     return canModifyOrder(order);
@@ -827,10 +832,29 @@ export function useOrderSheet(origin: "impression" | "serigraphie") {
   };
 
   const archiveOrder = async (group: (typeof groupedOrders)[number]) => {
-    if (!confirm(`أرشفة طلب الزبون "${group.order?.customers?.name}"؟`)) return;
-    await supabase.from("orders").update({ archived: true }).eq("id", group.orderId);
+    if (!canDeleteThisOrder(group.order)) {
+      notifyToast("لا يمكنك حذف طلب أدخله مستخدم آخر", "err");
+      return;
+    }
+    if (!confirm(`حذف طلب الزبون "${group.order?.customers?.name}" نهائياً؟ سيتم إرجاع أي مخزون محجوز أو مخصوم.`)) return;
+
+    for (const line of group.lines) {
+      if (line.etat !== "annule") {
+        await syncStockForOrderLine(line, "annule");
+      }
+    }
+    const lineIds = group.lines.map((l) => l.id);
+    if (lineIds.length > 0) {
+      await supabase.from("stock_moves").delete().in("order_line_id", lineIds);
+    }
+    const { error } = await supabase.from("orders").delete().eq("id", group.orderId);
+    if (error) {
+      notifyToast(error.message, "err");
+      return;
+    }
     setRows((prev) => prev.filter((x) => x.order_id !== group.orderId));
-    notifyToast("تمت أرشفة الطلب");
+    loadMeta();
+    notifyToast("تم حذف الطلب نهائياً ✓");
   };
 
   const moveQueue = async (lineId: string, dir: -1 | 1) => {
@@ -928,7 +952,7 @@ export function useOrderSheet(origin: "impression" | "serigraphie") {
     myOpenOrderCount,
     // صلاحيات
     canViewPage, canCreate, canEdit, canEditOthers, canChangeEtat, canComplete,
-    canDeleteOrArchive, canUpload, canRecordDefective, canExport, canOverrideStock, canModifyOrder, canChangeOrderEtat, canCompleteThisOrder, canPickSerigraphe,
+    canDeleteOrArchive, canUpload, canRecordDefective, canExport, canOverrideStock, canModifyOrder, canChangeOrderEtat, canCompleteThisOrder, canDeleteThisOrder, canPickSerigraphe,
     // نوافذ ومودالات
     drawerOpen, setDrawerOpen, appendTarget, setAppendTarget, editOrderTarget, setEditOrderTarget, defectiveTarget, setDefectiveTarget, etatTarget, setEtatTarget,
     photoModal, setPhotoModal,
