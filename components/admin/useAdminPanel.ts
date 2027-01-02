@@ -43,6 +43,10 @@ export function useAdminPanel(props: {
 
   // Catalog & BOM
   const [prodSearch, setProdSearch] = useState("");
+  const [prodTechFilter, setProdTechFilter] = useState("all");
+  const [prodCatFilter, setProdCatFilter] = useState("all");
+  const [prodBomFilter, setProdBomFilter] = useState<"all" | "with_bom" | "without_bom">("all");
+  const [bomCountMap, setBomCountMap] = useState<Record<string, number>>({});
   const [prodFormOpen, setProdFormOpen] = useState(false);
   const [editProd, setEditProd] = useState<any | null>(null);
   const [prodForm, setProdForm] = useState({
@@ -68,9 +72,12 @@ export function useAdminPanel(props: {
   const [auditFilter, setAuditFilter] = useState("");
 
   const loadSettingsAndExtra = useCallback(async () => {
-    const [{ data: sets }, { data: arch }] = await Promise.all([
+    const [{ data: sets }, { data: arch }, { data: vars }, { data: vers }, { data: blines }] = await Promise.all([
       supabase.from("settings").select("*"),
       supabase.from("orders").select("id, order_no, date, etat, customers(name), channels(name)").eq("archived", true).order("date", { ascending: false }).limit(50),
+      supabase.from("product_variants").select("id, product_id"),
+      supabase.from("bom_versions").select("id, variant_id, active").eq("active", true),
+      supabase.from("bom_lines").select("id, bom_version_id"),
     ]);
     for (const s of sets ?? []) {
       if (s.key === "shop") setShopCfg(s.value ?? {});
@@ -81,6 +88,20 @@ export function useAdminPanel(props: {
       if (s.key === "envoyer_pour") setEnvList(s.value?.options ?? []);
     }
     setArchivedOrders(arch ?? []);
+
+    const varToProd = new Map<string, string>();
+    for (const v of vars ?? []) varToProd.set(v.id, v.product_id);
+    const verToProd = new Map<string, string>();
+    for (const ver of vers ?? []) {
+      const pid = varToProd.get(ver.variant_id);
+      if (pid) verToProd.set(ver.id, pid);
+    }
+    const counts: Record<string, number> = {};
+    for (const bl of blines ?? []) {
+      const pid = verToProd.get(bl.bom_version_id);
+      if (pid) counts[pid] = (counts[pid] ?? 0) + 1;
+    }
+    setBomCountMap(counts);
   }, []);
 
   const loadCustomers = useCallback(async (q: string) => {
@@ -132,10 +153,34 @@ export function useAdminPanel(props: {
     }
   };
 
+  const prodCategories = useMemo(() => {
+    const s = new Set<string>();
+    for (const p of products) if (p.category) s.add(p.category);
+    return Array.from(s).sort();
+  }, [products]);
+
+  const bomStats = useMemo(() => {
+    const withBom = products.filter((p) => (bomCountMap[p.id] ?? 0) > 0).length;
+    return {
+      total: products.length,
+      withBom,
+      withoutBom: products.length - withBom,
+      categories: prodCategories.length,
+    };
+  }, [products, bomCountMap, prodCategories.length]);
+
   const filteredProds = useMemo(() => {
     const q = prodSearch.trim().toLowerCase();
-    return products.filter((p) => !q || `${p.name} ${p.category ?? ""} ${p.default_technique}`.toLowerCase().includes(q));
-  }, [products, prodSearch]);
+    return products.filter((p) => {
+      if (prodTechFilter !== "all" && p.default_technique !== prodTechFilter) return false;
+      if (prodCatFilter !== "all" && (p.category ?? "") !== prodCatFilter) return false;
+      const bCount = bomCountMap[p.id] ?? 0;
+      if (prodBomFilter === "with_bom" && bCount === 0) return false;
+      if (prodBomFilter === "without_bom" && bCount > 0) return false;
+      if (q && !`${p.name} ${p.category ?? ""} ${p.default_technique ?? ""}`.toLowerCase().includes(q)) return false;
+      return true;
+    });
+  }, [products, prodSearch, prodTechFilter, prodCatFilter, prodBomFilter, bomCountMap]);
 
   const filteredAudit = useMemo(() => {
     const q = auditFilter.trim().toLowerCase();
@@ -149,7 +194,9 @@ export function useAdminPanel(props: {
     techList, envList, newTech, setNewTech, newEnv, setNewEnv, newPhone, setNewPhone,
     newChName, setNewChName, newChColor, setNewChColor,
     newUser, setNewUser, editUserId, setEditUserId, editUserForm, setEditUserForm,
-    prodSearch, setProdSearch, prodFormOpen, setProdFormOpen, editProd, setEditProd, prodForm, setProdForm,
+    prodSearch, setProdSearch, prodTechFilter, setProdTechFilter, prodCatFilter, setProdCatFilter,
+    prodBomFilter, setProdBomFilter, bomCountMap, prodCategories, bomStats,
+    prodFormOpen, setProdFormOpen, editProd, setEditProd, prodForm, setProdForm,
     bomProd, setBomProd, bomLines, bomVerId, newBom, setNewBom,
     custQuery, setCustQuery, customers, editCustId, setEditCustId, editCustForm, setEditCustForm, newCust, setNewCust,
     archivedOrders, auditFilter, setAuditFilter,

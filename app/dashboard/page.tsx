@@ -68,6 +68,8 @@ export default function DashboardPage() {
   const [moveReason, setMoveReason] = useState("");
   const [newItemOpen, setNewItemOpen] = useState(false);
   const [newItem, setNewItem] = useState({ name: "", unit: "pcs", min_qty: "100", family: "Plastique", dimension: "", color: "" });
+  const [editStockItem, setEditStockItem] = useState<StockRow | null>(null);
+  const [moveFilter, setMoveFilter] = useState<"all" | "in" | "out" | "adjust">("all");
 
   // بيانات الإدارة والكتالوج
   const [products, setProducts] = useState<any[]>([]);
@@ -935,6 +937,24 @@ export default function DashboardPage() {
                               >
                                 جرد
                               </button>
+                              <button
+                                onClick={() => {
+                                  setEditStockItem(s);
+                                  setNewItem({
+                                    name: s.name,
+                                    unit: s.unit,
+                                    min_qty: String(s.min_qty ?? 0),
+                                    family: s.attributes?.family ?? "Plastique",
+                                    dimension: s.attributes?.dimension ?? "",
+                                    color: s.attributes?.color ?? "",
+                                  });
+                                  setNewItemOpen(true);
+                                }}
+                                className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-bold text-slate-600 hover:border-rose-400"
+                                title="تعديل بيانات الصنف"
+                              >
+                                ✏️
+                              </button>
                             </div>
                           ) : (
                             <span className="text-[10px] text-slate-400">عرض فقط</span>
@@ -949,9 +969,21 @@ export default function DashboardPage() {
 
             {/* سجل حركات المخزون */}
             <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-              <div className="mb-3 text-sm font-extrabold text-slate-800">آخر حركات المخزون (Ledger)</div>
+              <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+                <div className="text-sm font-extrabold text-slate-800">آخر حركات المخزون (Ledger)</div>
+                <select
+                  value={moveFilter}
+                  onChange={(e) => setMoveFilter(e.target.value as any)}
+                  className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-bold text-slate-700"
+                >
+                  <option value="all">الكل</option>
+                  <option value="in">+ دخول</option>
+                  <option value="out">- خروج</option>
+                  <option value="adjust">± جرد</option>
+                </select>
+              </div>
               <div className="max-h-[540px] space-y-1.5 overflow-y-auto">
-                {moves.map((m) => (
+                {moves.filter((m) => moveFilter === "all" || m.direction === moveFilter).map((m) => (
                   <div key={m.id} className="rounded-xl border border-slate-100 bg-slate-50 px-3 py-2 text-xs">
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-bold text-slate-800">{m.stock_items?.name}</span>
@@ -1038,23 +1070,55 @@ export default function DashboardPage() {
         </div>
       )}
 
-      {/* مودال إضافة صنف مخزون جديد */}
+      {/* مودال إضافة / تعديل صنف مخزون */}
       {newItemOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={() => setNewItemOpen(false)}>
-          <form onSubmit={createStockItem} onClick={(e) => e.stopPropagation()} className="w-full max-w-md space-y-3 rounded-2xl bg-white p-4 shadow-xl">
-            <div className="text-sm font-extrabold">إضافة صنف مخزون جديد</div>
-            <input required value={newItem.name} onChange={(e) => setNewItem({ ...newItem, name: e.target.value })} placeholder="اسم الصنف (مثال: Plastique blanc 25*35)" className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs" />
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={() => { setNewItemOpen(false); setEditStockItem(null); }}>
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (!newItem.name.trim()) return;
+              const payload = {
+                name: newItem.name.trim(),
+                unit: newItem.unit,
+                min_qty: Number(newItem.min_qty) || 0,
+                attributes: {
+                  ...(editStockItem?.attributes ?? {}),
+                  type: SAC_FAMILIES.includes(newItem.family) ? "sac" : "consommable",
+                  family: newItem.family,
+                  dimension: newItem.dimension || undefined,
+                  color: newItem.color || undefined,
+                },
+              };
+              const { error } = editStockItem
+                ? await supabase.from("stock_items").update(payload).eq("id", editStockItem.id)
+                : await supabase.from("stock_items").insert(payload);
+              if (error) {
+                flash("خطأ: " + error.message);
+                return;
+              }
+              setNewItemOpen(false);
+              setEditStockItem(null);
+              setNewItem({ name: "", unit: "pcs", min_qty: "100", family: "Plastique", dimension: "", color: "" });
+              flash(editStockItem ? "تم تحديث الصنف ✓" : "تمت إضافة الصنف ✓");
+              loadAll();
+            }}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md space-y-3 rounded-2xl bg-white p-4 shadow-xl"
+          >
+            <div className="text-sm font-extrabold">{editStockItem ? `تعديل صنف المخزون: ${editStockItem.name}` : "إضافة صنف مخزون جديد"}</div>
+            <input required value={newItem.name} onChange={(e) => setNewItem({ ...newItem, name: e.target.value })} placeholder="اسم الصنف (مثال: Plastique blanc 25*35)" className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs font-bold" />
             <div className="grid grid-cols-2 gap-2">
               <select value={newItem.family} onChange={(e) => setNewItem({ ...newItem, family: e.target.value })} className="rounded-xl border border-slate-300 px-2 py-2 text-xs">
-                {[...SAC_FAMILIES, "encre", "papier", "media", "consommable"].map((f) => <option key={f} value={f}>{f}</option>)}
+                {[...SAC_FAMILIES, "encre", "papier", "media", "support", "consommable", "outil"].map((f) => <option key={f} value={f}>{f}</option>)}
               </select>
+              <input value={newItem.unit} onChange={(e) => setNewItem({ ...newItem, unit: e.target.value })} placeholder="الوحدة (pcs, ml, m)" className="rounded-xl border border-slate-300 px-3 py-2 text-xs" />
               <input value={newItem.dimension} onChange={(e) => setNewItem({ ...newItem, dimension: e.target.value })} placeholder="المقاس (مثال: 30*40)" className="rounded-xl border border-slate-300 px-3 py-2 text-xs" />
               <input value={newItem.color} onChange={(e) => setNewItem({ ...newItem, color: e.target.value })} placeholder="اللون (مثال: blanc)" className="rounded-xl border border-slate-300 px-3 py-2 text-xs" />
-              <input type="number" value={newItem.min_qty} onChange={(e) => setNewItem({ ...newItem, min_qty: e.target.value })} placeholder="الحد الأدنى" className="rounded-xl border border-slate-300 px-3 py-2 text-xs" />
+              <input type="number" value={newItem.min_qty} onChange={(e) => setNewItem({ ...newItem, min_qty: e.target.value })} placeholder="الحد الأدنى" className="col-span-2 rounded-xl border border-slate-300 px-3 py-2 text-xs" />
             </div>
             <div className="flex gap-2">
               <button className="flex-1 rounded-xl bg-slate-900 py-2.5 text-xs font-extrabold text-white">حفظ الصنف</button>
-              <button type="button" onClick={() => setNewItemOpen(false)} className="rounded-xl border border-slate-200 px-4 py-2.5 text-xs font-bold text-slate-600">إلغاء</button>
+              <button type="button" onClick={() => { setNewItemOpen(false); setEditStockItem(null); }} className="rounded-xl border border-slate-200 px-4 py-2.5 text-xs font-bold text-slate-600">إلغاء</button>
             </div>
           </form>
         </div>
