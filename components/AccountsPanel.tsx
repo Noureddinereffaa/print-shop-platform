@@ -139,6 +139,17 @@ export default function AccountsPanel({
     }
   };
 
+  const deleteAccount = async (acc: any) => {
+    if (!confirm(`هل أنت متأكد من حذف الحساب "${acc.label}" نهائياً؟`)) return;
+    const res = await fetch(`/api/admin/accounts?id=${encodeURIComponent(acc.id)}`, { method: "DELETE" });
+    const data = await res.json();
+    if (!res.ok) onFlash("خطأ: " + (data.error || "تعذر حذف الحساب"));
+    else {
+      onFlash(`تم حذف الحساب "${acc.label}" ✓`);
+      loadAccounts();
+    }
+  };
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
@@ -233,6 +244,13 @@ export default function AccountsPanel({
                       فك القفل
                     </button>
                   )}
+                  <button
+                    onClick={() => deleteAccount(acc)}
+                    className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-bold text-rose-600 hover:bg-rose-100"
+                    title="حذف الحساب نهائياً"
+                  >
+                    🗑
+                  </button>
                 </div>
               </div>
             );

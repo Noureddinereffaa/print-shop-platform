@@ -24,20 +24,20 @@ export default function OrdersTableView({ sheet, visibleGroups }: { sheet: Order
     <>
           {/* جدول سطح المكتب: كل زبون صف واحد موحد في Date/Page/Client/Infographe/Etat/Remarque */}
           <div className="hidden overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm lg:block">
-            <table className="w-full min-w-[980px] table-fixed border-collapse text-right text-[11px]">
+            <table className="w-full min-w-[1220px] table-fixed border-collapse text-right text-[12px]">
               <thead className="sticky top-0 z-10">
-                <tr className="border-b border-slate-700 bg-slate-900 text-[11px] font-bold tracking-wide text-slate-100">
-                  {origin === "serigraphie" && <th className="w-[32px] px-1 py-2 text-center">#</th>}
-                  <th className="w-[78px] px-1.5 py-2">Date</th>
-                  <th className="w-[92px] px-1.5 py-2">Page</th>
-                  <th className="w-[132px] px-1.5 py-2">Client</th>
-                  {origin === "impression" && <th className="w-[106px] px-1 py-2">Déstiner à</th>}
-                  <th className="w-[86px] px-1 py-2">Infographe</th>
-                  <th className="px-2 py-2">Article</th>
-                  <th className="w-[58px] px-1 py-2 text-center">Qté</th>
-                  {origin === "serigraphie" && <th className="w-[82px] px-1 py-2">Sérigraphe</th>}
-                  <th className="w-[96px] px-1 py-2">Etat</th>
-                  <th className="w-[112px] px-1.5 py-2">Photo</th>
+                <tr className="border-b border-slate-700 bg-slate-900 text-[11px] font-extrabold tracking-wide text-slate-100">
+                  {origin === "serigraphie" && <th className="w-[36px] px-1.5 py-2.5 text-center">#</th>}
+                  <th className="w-[104px] px-2.5 py-2.5">Date</th>
+                  <th className="w-[108px] px-2.5 py-2.5">Page</th>
+                  <th className="w-[184px] px-2.5 py-2.5">Client</th>
+                  {origin === "impression" && <th className="w-[144px] px-2 py-2.5">Déstiner à</th>}
+                  <th className="w-[112px] px-2 py-2.5">Infographe</th>
+                  <th className="min-w-[240px] px-3 py-2.5">Article</th>
+                  <th className="w-[78px] px-2 py-2.5 text-center">Qté</th>
+                  {origin === "serigraphie" && <th className="w-[112px] px-2 py-2.5">Sérigraphe</th>}
+                  <th className="w-[126px] px-2 py-2.5">Etat</th>
+                  <th className="w-[128px] px-2.5 py-2.5">Photo</th>
                 </tr>
               </thead>
               <tbody>
@@ -96,12 +96,12 @@ export default function OrdersTableView({ sheet, visibleGroups }: { sheet: Order
 
                         {/* Date (مرة واحدة للزبون) */}
                         {isFirst && (
-                          <td rowSpan={span} className={`border-l border-slate-200 px-1.5 py-2 align-top ${zebra}`}>
-                            <div className="font-mono text-[10px] font-bold tabular-nums text-slate-700">{g.order?.date?.slice(2)}</div>
+                          <td rowSpan={span} className={`border-l border-slate-200 px-2.5 py-2.5 align-top ${zebra}`}>
+                            <div className="font-mono text-[11px] font-bold tabular-nums text-slate-800">{g.order?.date?.slice(2)}</div>
                             {g.order?.order_no && (
-                              <div className="font-mono text-[9px] text-slate-400">{g.order.order_no}</div>
+                              <div className="mt-0.5 truncate font-mono text-[9.5px] text-slate-400" title={g.order.order_no}>{g.order.order_no}</div>
                             )}
-                            <div className="mt-0.5 flex flex-wrap gap-0.5">
+                            <div className="mt-1.5 flex flex-wrap gap-1">
                               {g.carried && <span className="rounded bg-amber-100 px-1 py-0.5 text-[9px] font-bold text-amber-800">مُرحَّل</span>}
                               {g.order?.due_date && (
                                 <span className="rounded bg-slate-100 px-1 py-0.5 text-[9px] font-semibold text-slate-600">
@@ -122,9 +122,9 @@ export default function OrdersTableView({ sheet, visibleGroups }: { sheet: Order
 
                         {/* Page (مرة واحدة للزبون) */}
                         {isFirst && (
-                          <td rowSpan={span} className={`border-l border-slate-200 px-1.5 py-1.5 align-top ${zebra}`}>
+                          <td rowSpan={span} className={`border-l border-slate-200 px-2.5 py-2.5 align-top ${zebra}`}>
                             <span
-                              className="inline-block max-w-full truncate rounded-full px-2 py-0.5 text-[10px] font-bold text-white"
+                              className="inline-block max-w-full truncate rounded-full px-2.5 py-0.5 text-[10.5px] font-bold text-white shadow-sm"
                               style={{ background: ch?.color ?? "#64748b" }}
                               title={ch?.name ?? ""}
                             >
@@ -135,9 +135,9 @@ export default function OrdersTableView({ sheet, visibleGroups }: { sheet: Order
 
                         {/* Client (مرة واحدة للزبون + إتمام الطلب كاملاً) */}
                         {isFirst && (
-                          <td rowSpan={span} className={`border-l border-slate-200 px-1.5 py-1.5 align-top ${zebra}`}>
-                            <div className="break-words text-[11px] font-extrabold leading-snug text-slate-900">{g.order?.customers?.name}</div>
-                            <div className="mt-0.5 flex flex-wrap items-center gap-1">
+                          <td rowSpan={span} className={`border-l border-slate-200 px-2.5 py-2.5 align-top ${zebra}`}>
+                            <div className="break-words text-[12px] font-extrabold leading-relaxed text-slate-900">{g.order?.customers?.name}</div>
+                            <div className="mt-1 flex flex-wrap items-center gap-1.5">
                               <button
                                 disabled={!editableOrder}
                                 onClick={() => toggleOrderMontage(g)}
@@ -254,7 +254,7 @@ export default function OrdersTableView({ sheet, visibleGroups }: { sheet: Order
 
                         {/* Déstiner à الموحد بألوان واضحة أمام اسم الزبون (صفحة Impression فقط) */}
                         {origin === "impression" && (
-                        <td className="px-1 py-1.5 align-top">
+                        <td className="px-2 py-2.5 align-top">
                           <DestinationColorSelect
                             disabled={!editableOrder}
                             value={destValue}
@@ -302,12 +302,12 @@ export default function OrdersTableView({ sheet, visibleGroups }: { sheet: Order
 
                         {/* Infographe (مرة واحدة للزبون + شارة BAT) */}
                         {isFirst && (
-                          <td rowSpan={span} className={`border-l border-slate-200 px-1 py-1.5 align-top ${zebra}`}>
+                          <td rowSpan={span} className={`border-l border-slate-200 px-2 py-2.5 align-top ${zebra}`}>
                             <select
                               disabled={!editableOrder}
                               value={g.infographeId}
                               onChange={(e) => updateOrderInfographe(g, e.target.value)}
-                              className="w-full rounded-lg border border-slate-200 bg-white px-1 py-1 text-[10px] font-semibold text-slate-700 disabled:opacity-60"
+                              className="w-full rounded-lg border border-slate-200 bg-white px-1.5 py-1 text-[10.5px] font-semibold text-slate-700 disabled:opacity-60"
                             >
                               <option value="">—</option>
                               {infographes.map((u) => (
@@ -328,7 +328,7 @@ export default function OrdersTableView({ sheet, visibleGroups }: { sheet: Order
                         )}
 
                         {/* Article + زر تعديل الطلب كاملاً أمام الصنف + ملاحظة المنتج */}
-                        <td className="px-2 py-1.5 align-top">
+                        <td className="px-3 py-2.5 align-top">
                           <div className="flex items-start gap-1">
                             {editableOrder && (
                               <button
@@ -433,7 +433,7 @@ export default function OrdersTableView({ sheet, visibleGroups }: { sheet: Order
                         </td>
 
                         {/* Quantité (قابل للتعديل السريع بالنقر) */}
-                        <td className="px-1 py-1.5 text-center align-top">
+                        <td className="px-2 py-2.5 text-center align-top">
                           {editQtyId === r.id && editableOrder ? (
                             <input
                               autoFocus
@@ -490,7 +490,7 @@ export default function OrdersTableView({ sheet, visibleGroups }: { sheet: Order
 
                         {/* Sérigraphe (Sérigraphie only — يختاره فريق السيريغرافي مباشرة من الجدول) */}
                         {origin === "serigraphie" && (
-                          <td className="px-1 py-1.5 align-top">
+                          <td className="px-2 py-2.5 align-top">
                             <select
                               disabled={!canPickSerigraphe(g.order)}
                               value={r.serigraphe_id ?? ""}
@@ -506,7 +506,7 @@ export default function OrdersTableView({ sheet, visibleGroups }: { sheet: Order
                                   );
                                 }
                               }}
-                              className="w-full rounded-lg border border-slate-200 bg-white px-1 py-1 text-[10px] font-bold text-slate-800 disabled:opacity-60"
+                              className="w-full rounded-lg border border-slate-200 bg-white px-1.5 py-1 text-[10.5px] font-bold text-slate-800 disabled:opacity-60"
                             >
                               <option value="">—</option>
                               {serigraphes.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
@@ -515,12 +515,12 @@ export default function OrdersTableView({ sheet, visibleGroups }: { sheet: Order
                         )}
 
                         {/* Etat (لكل منتج على حدة — مع إلزامية اسم العامل عند التغيير) */}
-                        <td className="px-1 py-1.5 align-top">
+                        <td className="px-2 py-2.5 align-top">
                           <select
                             disabled={!canChangeOrderEtat(g.order)}
                             value={r.etat}
                             onChange={(e) => requestEtatChange(r, e.target.value as Etat)}
-                            className={"w-full rounded-full border px-1.5 py-0.5 text-[10px] font-bold outline-none disabled:opacity-70 " + ETAT_STYLE[r.etat as Etat]}
+                            className={"w-full rounded-full border px-2 py-1 text-[10.5px] font-bold outline-none disabled:opacity-70 " + ETAT_STYLE[r.etat as Etat]}
                           >
                             <option value="en_attente">En attente</option>
                             <option value="imprime">Imprimé</option>
@@ -548,13 +548,13 @@ export default function OrdersTableView({ sheet, visibleGroups }: { sheet: Order
                         </td>
 
                         {/* Vidéographe (مرة واحدة للطلب كاملاً) + مرفقات كل منتج */}
-                        <td className="px-1 py-1.5 align-top">
+                        <td className="px-2.5 py-2.5 align-top">
                           {isFirst && (
                             <select
                               disabled={!editableOrder}
                               value={g.photographerId}
                               onChange={(e) => updateOrderPhotographer(g, e.target.value)}
-                              className="mb-1 w-full rounded-lg border border-slate-200 bg-white px-1 py-0.5 text-[10px] font-bold text-slate-700 disabled:opacity-60"
+                              className="mb-1.5 w-full rounded-lg border border-slate-200 bg-white px-1.5 py-1 text-[10.5px] font-bold text-slate-700 disabled:opacity-60"
                               title="Vidéographe للطلب كاملاً"
                             >
                               <option value="">Vidéographe: —</option>

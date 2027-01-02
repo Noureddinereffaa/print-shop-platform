@@ -118,6 +118,9 @@ export default function QuickOrderDrawer({
   const [sacFamilies, setSacFamilies] = useState<string[]>([...SAC_FAMILIES]);
   const [sacDims, setSacDims] = useState<string[]>([...SAC_DIMS]);
   const [sacColors, setSacColors] = useState<string[]>([...SAC_COLORS]);
+  const [quickAddSac, setQuickAddSac] = useState<{ lineIdx: number; kind: "family" | "dim" | "color" } | null>(null);
+  const [quickAddSacVal, setQuickAddSacVal] = useState("");
+  const [quickAddSacSaving, setQuickAddSacSaving] = useState(false);
   const [stockItems, setStockItems] = useState<StockRow[]>([]);
   const [bomCache, setBomCache] = useState<BomCatalogCache | null>(null);
   const [cats, setCats] = useState<{ name: string; count: number }[]>([]);
@@ -970,18 +973,51 @@ export default function QuickOrderDrawer({
                   {isSer && (
                     <div className="space-y-2 rounded-lg border border-amber-200 bg-amber-50/60 px-2.5 py-2 text-[11px]">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <select value={l.sac_family} onChange={(e) => setLine(i, { sac_family: e.target.value })} className="rounded border border-amber-200 bg-white px-1.5 py-0.5">
-                          <option value="">النوع</option>
-                          {sacFamilies.map((f) => <option key={f} value={f}>{f}</option>)}
-                        </select>
-                        <select value={l.sac_dim} onChange={(e) => setLine(i, { sac_dim: e.target.value })} className="rounded border border-amber-200 bg-white px-1.5 py-0.5">
-                          <option value="">المقاس</option>
-                          {sacDims.map((d) => <option key={d} value={d}>{d}</option>)}
-                        </select>
-                        <select value={l.sac_color} onChange={(e) => setLine(i, { sac_color: e.target.value })} className="rounded border border-amber-200 bg-white px-1.5 py-0.5">
-                          <option value="">لون المنتج</option>
-                          {sacColors.map((c) => <option key={c} value={c}>{c}</option>)}
-                        </select>
+                        <div className="inline-flex items-center overflow-hidden rounded border border-amber-200 bg-white">
+                          <select value={l.sac_family} onChange={(e) => setLine(i, { sac_family: e.target.value })} className="bg-transparent px-1.5 py-0.5 outline-none">
+                            <option value="">النوع</option>
+                            {sacFamilies.map((f) => <option key={f} value={f}>{f}</option>)}
+                          </select>
+                          <button
+                            type="button"
+                            onClick={() => { setQuickAddSac({ lineIdx: i, kind: "family" }); setQuickAddSacVal(""); }}
+                            className="border-r border-amber-200 bg-amber-100/80 px-1.5 py-0.5 text-[11px] font-extrabold text-amber-900 hover:bg-amber-200"
+                            title="إضافة نوع جديد وحفظه في لوحة التحكم"
+                          >
+                            +
+                          </button>
+                        </div>
+
+                        <div className="inline-flex items-center overflow-hidden rounded border border-amber-200 bg-white">
+                          <select value={l.sac_dim} onChange={(e) => setLine(i, { sac_dim: e.target.value })} className="bg-transparent px-1.5 py-0.5 outline-none">
+                            <option value="">المقاس</option>
+                            {sacDims.map((d) => <option key={d} value={d}>{d}</option>)}
+                          </select>
+                          <button
+                            type="button"
+                            onClick={() => { setQuickAddSac({ lineIdx: i, kind: "dim" }); setQuickAddSacVal(""); }}
+                            className="border-r border-amber-200 bg-amber-100/80 px-1.5 py-0.5 text-[11px] font-extrabold text-amber-900 hover:bg-amber-200"
+                            title="إضافة مقاس جديد وحفظه في لوحة التحكم"
+                          >
+                            +
+                          </button>
+                        </div>
+
+                        <div className="inline-flex items-center overflow-hidden rounded border border-amber-200 bg-white">
+                          <select value={l.sac_color} onChange={(e) => setLine(i, { sac_color: e.target.value })} className="bg-transparent px-1.5 py-0.5 outline-none">
+                            <option value="">لون المنتج</option>
+                            {sacColors.map((c) => <option key={c} value={c}>{c}</option>)}
+                          </select>
+                          <button
+                            type="button"
+                            onClick={() => { setQuickAddSac({ lineIdx: i, kind: "color" }); setQuickAddSacVal(""); }}
+                            className="border-r border-amber-200 bg-amber-100/80 px-1.5 py-0.5 text-[11px] font-extrabold text-amber-900 hover:bg-amber-200"
+                            title="إضافة لون جديد وحفظه في لوحة التحكم"
+                          >
+                            +
+                          </button>
+                        </div>
+
                         <label className="flex items-center gap-1 rounded border border-amber-200 bg-white px-1.5 py-0.5 font-semibold">
                           <input type="checkbox" checked={l.sac_rv} onChange={(e) => setLine(i, { sac_rv: e.target.checked })} />
                           R/V
@@ -1007,6 +1043,113 @@ export default function QuickOrderDrawer({
                           <span className="mr-auto text-[10px] text-amber-700">اختر النوع والمقاس لربط المخزون</span>
                         )}
                       </div>
+
+                      {quickAddSac?.lineIdx === i && (
+                        <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-amber-300 bg-white p-1.5 shadow-sm">
+                          <span className="text-[10px] font-extrabold text-amber-900">
+                            {quickAddSac.kind === "family"
+                              ? "+ نوع جديد:"
+                              : quickAddSac.kind === "dim"
+                              ? "+ مقاس جديد:"
+                              : "+ لون جديد:"}
+                          </span>
+                          <input
+                            autoFocus
+                            value={quickAddSacVal}
+                            onChange={(e) => setQuickAddSacVal(e.target.value)}
+                            onKeyDown={async (e) => {
+                              if (e.key === "Escape") {
+                                setQuickAddSac(null);
+                                return;
+                              }
+                              if (e.key !== "Enter") return;
+                              e.preventDefault();
+                              const val = quickAddSacVal.trim();
+                              if (!val || quickAddSacSaving) return;
+                              setQuickAddSacSaving(true);
+                              try {
+                                const res = await fetch("/api/settings/sac-options", {
+                                  method: "POST",
+                                  headers: { "Content-Type": "application/json" },
+                                  body: JSON.stringify({ kind: quickAddSac.kind, value: val }),
+                                });
+                                const data = await res.json();
+                                if (!res.ok) {
+                                  setErr(data.error || "تعذر حفظ الخيار الجديد");
+                                } else {
+                                  if (quickAddSac.kind === "family") {
+                                    setSacFamilies(data.options);
+                                    setLine(i, { sac_family: data.value });
+                                  } else if (quickAddSac.kind === "dim") {
+                                    setSacDims(data.options);
+                                    setLine(i, { sac_dim: data.value });
+                                  } else {
+                                    setSacColors(data.options);
+                                    setLine(i, { sac_color: data.value });
+                                  }
+                                  setQuickAddSac(null);
+                                  setQuickAddSacVal("");
+                                }
+                              } finally {
+                                setQuickAddSacSaving(false);
+                              }
+                            }}
+                            placeholder={
+                              quickAddSac.kind === "family"
+                                ? "مثال: Sac Luxe"
+                                : quickAddSac.kind === "dim"
+                                ? "مثال: 38*48"
+                                : "مثال: doré"
+                            }
+                            className="min-w-[140px] flex-1 rounded border border-slate-300 px-2 py-1 text-[11px] font-semibold outline-none focus:border-amber-500"
+                          />
+                          <button
+                            type="button"
+                            disabled={quickAddSacSaving || !quickAddSacVal.trim()}
+                            onClick={async () => {
+                              const val = quickAddSacVal.trim();
+                              if (!val || quickAddSacSaving) return;
+                              setQuickAddSacSaving(true);
+                              try {
+                                const res = await fetch("/api/settings/sac-options", {
+                                  method: "POST",
+                                  headers: { "Content-Type": "application/json" },
+                                  body: JSON.stringify({ kind: quickAddSac.kind, value: val }),
+                                });
+                                const data = await res.json();
+                                if (!res.ok) {
+                                  setErr(data.error || "تعذر حفظ الخيار الجديد");
+                                } else {
+                                  if (quickAddSac.kind === "family") {
+                                    setSacFamilies(data.options);
+                                    setLine(i, { sac_family: data.value });
+                                  } else if (quickAddSac.kind === "dim") {
+                                    setSacDims(data.options);
+                                    setLine(i, { sac_dim: data.value });
+                                  } else {
+                                    setSacColors(data.options);
+                                    setLine(i, { sac_color: data.value });
+                                  }
+                                  setQuickAddSac(null);
+                                  setQuickAddSacVal("");
+                                }
+                              } finally {
+                                setQuickAddSacSaving(false);
+                              }
+                            }}
+                            className="rounded bg-amber-600 px-2.5 py-1 text-[10px] font-extrabold text-white hover:bg-amber-700 disabled:opacity-50"
+                          >
+                            {quickAddSacSaving ? "جارٍ الحفظ..." : "حفظ وإدراج"}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setQuickAddSac(null)}
+                            className="rounded px-2 py-1 text-[10px] font-bold text-slate-500 hover:bg-slate-100"
+                          >
+                            إلغاء
+                          </button>
+                        </div>
+                      )}
                     </div>
                   )}
 

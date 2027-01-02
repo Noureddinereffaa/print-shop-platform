@@ -70,6 +70,23 @@ export default function AdminTeamSection({ ap }: { ap: AdminPanelController }) {
                         >
                           {u.active ? "نشط" : "معطل"}
                         </button>
+                        <button
+                          onClick={async () => {
+                            if (!confirm(`هل أنت متأكد من حذف العضو "${u.name}" نهائياً؟`)) return;
+                            const res = await fetch(`/api/admin/team?id=${encodeURIComponent(u.id)}`, { method: "DELETE" });
+                            const data = await res.json();
+                            if (!res.ok) {
+                              onFlash("خطأ: " + (data.error || "تعذر الحذف"));
+                            } else {
+                              onFlash(`تم حذف العضو "${u.name}" ✓`);
+                              onReload();
+                            }
+                          }}
+                          className="rounded-lg border border-rose-200 bg-rose-50 px-2 py-0.5 text-[10px] font-bold text-rose-600 hover:bg-rose-100"
+                          title="حذف العضو نهائياً"
+                        >
+                          🗑 حذف
+                        </button>
                       </div>
                     </>
                   )}

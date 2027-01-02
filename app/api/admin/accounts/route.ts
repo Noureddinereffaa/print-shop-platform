@@ -129,3 +129,27 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: e.message }, { status: 500 });
   }
 }
+
+export async function DELETE(req: Request) {
+  const me = await requireAdmin();
+  if (!me) return NextResponse.json({ error: "غير مصرح — للأدمن فقط" }, { status: 403 });
+
+  try {
+    const url = new URL(req.url);
+    const id = url.searchParams.get("id")?.trim();
+    if (!id) return NextResponse.json({ error: "id مطلوب" }, { status: 400 });
+    if (id === me.id) {
+      return NextResponse.json({ error: "لا يمكنك حذف حسابك الحالي أثناء تسجيل الدخول به" }, { status: 400 });
+    }
+
+    const db = getServiceSupabase();
+    await db.from("orders").update({ created_by_account_id: null }).eq("created_by_account_id", id);
+
+    const { error } = await db.from("app_accounts").delete().eq("id", id);
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+
+    return NextResponse.json({ ok: true });
+  } catch (e: any) {
+    return NextResponse.json({ error: e.message }, { status: 500 });
+  }
+}
