@@ -137,6 +137,14 @@ export default function OrdersTableView({ sheet, visibleGroups }: { sheet: Order
                         {isFirst && (
                           <td rowSpan={span} className={`border-l border-slate-200 px-1.5 py-1.5 align-top ${zebra}`}>
                             <div className="break-words text-[11px] font-extrabold leading-snug text-slate-900">{g.order?.customers?.name}</div>
+                            {g.remarqueText && (
+                              <div
+                                className="mt-0.5 break-words rounded-md border border-amber-200 bg-amber-50/80 px-1.5 py-0.5 text-[10px] font-semibold leading-snug text-amber-900"
+                                title="Remarque عامة للزبون"
+                              >
+                                📝 {g.remarqueText}
+                              </div>
+                            )}
                             {!editableOrder && (
                               <div className="mt-0.5 inline-flex items-center gap-1 rounded bg-slate-100 px-1.5 py-0.5 text-[9px] font-bold text-slate-500">
                                 🔒 {ownerLabel ?? "للقراءة فقط"}

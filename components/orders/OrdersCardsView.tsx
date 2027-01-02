@@ -35,6 +35,11 @@ export default function OrdersCardsView({ sheet, visibleGroups }: { sheet: Order
                           {ch?.name}
                         </span>
                         <span className="text-xs font-extrabold text-slate-900">{g.order?.customers?.name}</span>
+                        {g.remarqueText && (
+                          <span className="rounded-md border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-900">
+                            📝 {g.remarqueText}
+                          </span>
+                        )}
                         {!editableOrder && (
                           <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[9px] font-bold text-slate-500">🔒 {ownerLabel ?? "للقراءة فقط"}</span>
                         )}
