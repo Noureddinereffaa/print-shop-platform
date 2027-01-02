@@ -13,6 +13,7 @@ import { supabase } from "@/lib/supabase";
 import { getMe } from "@/lib/me";
 import AdminPanel from "@/components/AdminPanel";
 import { getSheetMonths, monthBounds } from "@/lib/orderSheetHelpers";
+import { useLiveAutoSync } from "@/lib/liveSync";
 import {
   fmtNum,
   loadStockWithBalances,
@@ -29,10 +30,22 @@ export default function DashboardPage() {
 
   useEffect(() => {
     if (typeof window !== "undefined") {
-      const t = new URLSearchParams(window.location.search).get("tab");
+      const sp = new URLSearchParams(window.location.search);
+      const t = sp.get("tab");
+      const m = sp.get("month");
       if (t === "stock" || t === "admin" || t === "summary") setTab(t);
+      if (m) setMonth(m);
     }
   }, []);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const sp = new URLSearchParams(window.location.search);
+    sp.set("tab", tab);
+    if (month) sp.set("month", month);
+    const nextUrl = `${window.location.pathname}?${sp.toString()}`;
+    window.history.replaceState(null, "", nextUrl);
+  }, [tab, month]);
   const [me, setMe] = useState<any | null>(null);
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState<string>("");
@@ -147,13 +160,22 @@ export default function DashboardPage() {
     const ch = supabase
       .channel("dash-live")
       .on("postgres_changes", { event: "*", schema: "public", table: "stock_moves" }, schedule)
+      .on("postgres_changes", { event: "*", schema: "public", table: "stock_items" }, schedule)
       .on("postgres_changes", { event: "*", schema: "public", table: "order_lines" }, schedule)
+      .on("postgres_changes", { event: "*", schema: "public", table: "orders" }, schedule)
+      .on("postgres_changes", { event: "*", schema: "public", table: "external_jobs" }, schedule)
+      .on("postgres_changes", { event: "*", schema: "public", table: "products" }, schedule)
+      .on("postgres_changes", { event: "*", schema: "public", table: "bom_lines" }, schedule)
       .subscribe();
     return () => {
       if (timer) clearTimeout(timer);
       supabase.removeChannel(ch);
     };
   }, [loadAll]);
+
+  useLiveAutoSync(() => {
+    loadAll(true);
+  }, 8000);
 
   const { effectiveFrom, effectiveTo } = useMemo(() => {
     const fmt = (d: Date) => {

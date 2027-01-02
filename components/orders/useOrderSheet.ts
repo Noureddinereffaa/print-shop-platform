@@ -23,6 +23,7 @@ import {
   syncStockForLine,
 } from "@/lib/shop";
 import { getSheetMonths, monthBounds, summarizeOrderEtat, summarizeRemarque } from "@/lib/orderSheetHelpers";
+import { broadcastLiveUpdate, useLiveAutoSync } from "@/lib/liveSync";
 import {
   syncTasksForCreatedLines,
   syncTasksOnDesignApproved,
@@ -34,7 +35,11 @@ import {
 export function useOrderSheet(origin: "impression" | "serigraphie") {
   const sheetMonths = useMemo(() => getSheetMonths(), []);
   const currentYm = useMemo(() => new Date().toISOString().slice(0, 7), []);
-  const [month, setMonth] = useState<string>(sheetMonths.includes(currentYm) ? currentYm : sheetMonths[0] ?? "active");
+  const defaultMonth = sheetMonths.includes(currentYm) ? currentYm : sheetMonths[0] ?? "active";
+  const storageKey = `orderSheet:${origin}:view`;
+
+  const [month, setMonth] = useState<string>(defaultMonth);
+  const [viewRestored, setViewRestored] = useState(false);
   const [me, setMe] = useState<any | null>(null);
   const [rows, setRows] = useState<any[]>([]);
   const [carriedCount, setCarriedCount] = useState(0);
@@ -62,6 +67,63 @@ export function useOrderSheet(origin: "impression" | "serigraphie") {
   const [onlyMine, setOnlyMine] = useState(false);
   const [onlyUrgent, setOnlyUrgent] = useState(false);
   const [limitShow, setLimitShow] = useState(50);
+
+  // استعادة نفس الشهر والفلاتر عند إعادة تحديث الصفحة
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      const raw = sessionStorage.getItem(storageKey);
+      if (raw) {
+        const s = JSON.parse(raw);
+        if (s.month) setMonth(s.month);
+        if (typeof s.search === "string") setSearch(s.search);
+        if (typeof s.fChannel === "string") setFChannel(s.fChannel);
+        if (typeof s.fWorker === "string") setFWorker(s.fWorker);
+        if (typeof s.fTech === "string") setFTech(s.fTech);
+        if (typeof s.fEtat === "string") setFEtat(s.fEtat);
+        if (s.datePreset) setDatePreset(s.datePreset);
+        if (typeof s.dateFrom === "string") setDateFrom(s.dateFrom);
+        if (typeof s.dateTo === "string") setDateTo(s.dateTo);
+        if (s.sortBy) setSortBy(s.sortBy);
+        if (typeof s.pageSize === "number") {
+          setPageSize(s.pageSize);
+          setLimitShow(s.pageSize);
+        }
+        if (typeof s.onlyMine === "boolean") setOnlyMine(s.onlyMine);
+        if (typeof s.onlyUrgent === "boolean") setOnlyUrgent(s.onlyUrgent);
+      }
+    } catch {
+      // ignore
+    } finally {
+      setViewRestored(true);
+    }
+  }, [storageKey]);
+
+  useEffect(() => {
+    if (!viewRestored || typeof window === "undefined") return;
+    try {
+      sessionStorage.setItem(
+        storageKey,
+        JSON.stringify({
+          month,
+          search,
+          fChannel,
+          fWorker,
+          fTech,
+          fEtat,
+          datePreset,
+          dateFrom,
+          dateTo,
+          sortBy,
+          pageSize,
+          onlyMine,
+          onlyUrgent,
+        })
+      );
+    } catch {
+      // ignore
+    }
+  }, [viewRestored, storageKey, month, search, fChannel, fWorker, fTech, fEtat, datePreset, dateFrom, dateTo, sortBy, pageSize, onlyMine, onlyUrgent]);
 
   // التعديل السريع والمودالات
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -240,6 +302,8 @@ export function useOrderSheet(origin: "impression" | "serigraphie") {
       .on("postgres_changes", { event: "*", schema: "public", table: "order_lines" }, scheduleReload)
       .on("postgres_changes", { event: "*", schema: "public", table: "orders" }, scheduleReload)
       .on("postgres_changes", { event: "*", schema: "public", table: "assets" }, scheduleReload)
+      .on("postgres_changes", { event: "*", schema: "public", table: "external_jobs" }, scheduleReload)
+      .on("postgres_changes", { event: "*", schema: "public", table: "customers" }, scheduleReload)
       .on("postgres_changes", { event: "*", schema: "public", table: "workshop_separators" }, scheduleReload)
       .subscribe();
     return () => {
@@ -247,6 +311,11 @@ export function useOrderSheet(origin: "impression" | "serigraphie") {
       supabase.removeChannel(ch);
     };
   }, [origin, loadRows]);
+
+  // مزامنة تلقائية فورية بين التبويبات وفي الخلفية بدون الحاجة لإعادة التحديث
+  useLiveAutoSync(() => {
+    loadRows(true);
+  }, 6000);
 
   const userMap = useMemo(() => new Map(users.map((u) => [u.id, u])), [users]);
   const infographes = useMemo(() => users.filter((u) => u.role === "infographe" || u.role === "manager"), [users]);
@@ -590,6 +659,7 @@ export function useOrderSheet(origin: "impression" | "serigraphie") {
       })
     );
     notifyToast(`تم تحديث "${line.article_text}" → ${ETAT_LABEL[newEtat]} (${cleanWorker})`);
+    broadcastLiveUpdate("orders");
     return true;
   };
 

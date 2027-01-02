@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 import { getMe } from "@/lib/me";
+import { useLiveAutoSync } from "@/lib/liveSync";
 import { fmtDateTime } from "@/lib/shop";
 import {
   TASK_STATUS_LABEL,
@@ -33,13 +34,13 @@ export default function MyTasksPage() {
     setTimeout(() => setToast(null), 3200);
   };
 
-  const loadAll = useCallback(async () => {
-    setLoading(true);
+  const loadAll = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const [u, usersRes, tasksRes] = await Promise.all([
         getMe(),
         supabase.from("users").select("id, name, role").eq("active", true).order("name"),
-        fetch("/api/tasks").then((r) => r.json()),
+        fetch("/api/tasks", { cache: "no-store" }).then((r) => r.json()),
       ]);
       setMe(u);
       setUsers(usersRes.data ?? []);
@@ -48,25 +49,30 @@ export default function MyTasksPage() {
         setSummary(tasksRes.summary ?? { total: 0, open: 0, started: 0, unassigned: 0, mineOpen: 0, doneToday: 0 });
       }
     } catch {
-      notify("تعذّر تحميل المهام", "err");
+      if (!silent) notify("تعذّر تحميل المهام", "err");
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    loadAll();
+    loadAll(false);
   }, [loadAll]);
 
   useEffect(() => {
     const ch = supabase
       .channel("tasks-live")
-      .on("postgres_changes", { event: "*", schema: "public", table: "tasks" }, () => loadAll())
+      .on("postgres_changes", { event: "*", schema: "public", table: "tasks" }, () => loadAll(true))
+      .on("postgres_changes", { event: "*", schema: "public", table: "order_lines" }, () => loadAll(true))
       .subscribe();
     return () => {
       supabase.removeChannel(ch);
     };
   }, [loadAll]);
+
+  useLiveAutoSync(() => {
+    loadAll(true);
+  }, 6000);
 
   const syncActiveOrders = async () => {
     setSyncing(true);
@@ -158,7 +164,7 @@ export default function MyTasksPage() {
           </button>
           <button
             type="button"
-            onClick={loadAll}
+            onClick={() => loadAll(false)}
             disabled={loading}
             className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"
           >

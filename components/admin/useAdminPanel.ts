@@ -15,6 +15,21 @@ export function useAdminPanel(props: {
 }) {
   const { me, channels, users, stock, products, auditLogs, onReload, onFlash } = props;
   const [sub, setSub] = useState<"accounts" | "lists" | "team" | "catalog" | "customers" | "system">("accounts");
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const s = new URLSearchParams(window.location.search).get("sub");
+    if (s && ["accounts", "lists", "team", "catalog", "customers", "system"].includes(s)) {
+      setSub(s as any);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const sp = new URLSearchParams(window.location.search);
+    sp.set("sub", sub);
+    window.history.replaceState(null, "", `${window.location.pathname}?${sp.toString()}`);
+  }, [sub]);
   const isManager = Boolean(me?.permissions?.see_costs ?? me?.role === "manager");
 
   // Settings rows
