@@ -177,7 +177,7 @@ export function useOrderSheet(origin: "impression" | "serigraphie") {
   const loadRows = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
     const selectStr =
-      "id, order_id, product_id, bom_version_id, article_text, details, quantite, qty_detail, defective_qty, defective_reason, defective_by_account_id, defective_at, etat_worker_name, etat_updated_at, etat_history, technique, attributes, etat, design_state, infographe_id, serigraphe_id, photographer_id, remarque, montage_state, parent_line_id, origin, sort_order, created_at, orders!inner(id, order_no, date, due_date, priority, etat, notes, archived, channel_id, customer_id, commercial_id, created_by_account_id, photographer_id, created_at, customers(name), channels(id, name, color)), assets(id, kind, file_url), external_jobs(id, destination, sent_date, return_date)";
+      "id, order_id, product_id, bom_version_id, article_text, details, quantite, qty_detail, defective_qty, defective_reason, defective_worker_name, defective_by_account_id, defective_at, etat_worker_name, etat_updated_at, etat_history, technique, attributes, etat, design_state, infographe_id, serigraphe_id, photographer_id, remarque, montage_state, parent_line_id, origin, sort_order, created_at, orders!inner(id, order_no, date, due_date, priority, etat, notes, archived, channel_id, customer_id, commercial_id, created_by_account_id, photographer_id, created_at, customers(name), channels(id, name, color)), assets(id, kind, file_url), external_jobs(id, destination, sent_date, return_date)";
 
     let combined: any[] = [];
     let carried = 0;
@@ -877,15 +877,17 @@ export function useOrderSheet(origin: "impression" | "serigraphie") {
     else setRows((prev) => prev.map((x) => (x.id === lineId ? { ...x, ...patch } : x)));
   };
 
-  const saveDefective = async (line: any, qty: number, reason: string) => {
+  const saveDefective = async (line: any, qty: number, reason: string, workerName = "") => {
     if (!canRecordDefective) {
       notifyToast("لا تملك صلاحية تسجيل المنتجات الفاسدة", "err");
       return false;
     }
     const cleanQty = Math.max(0, Number.isFinite(qty) ? qty : 0);
+    const cleanWorker = workerName.trim() || null;
     const patch = {
       defective_qty: cleanQty,
       defective_reason: cleanQty > 0 ? (reason.trim() || null) : null,
+      defective_worker_name: cleanQty > 0 ? cleanWorker : null,
       defective_by_account_id: cleanQty > 0 ? (me?.account?.id ?? null) : null,
       defective_at: cleanQty > 0 ? new Date().toISOString() : null,
     };

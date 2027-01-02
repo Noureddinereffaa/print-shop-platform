@@ -126,7 +126,7 @@ export default function DashboardPage() {
     for (let from = 0; from < 15000; from += pageSize) {
       let q = supabase
         .from("order_lines")
-        .select("id, order_id, product_id, article_text, details, qty_detail, quantite, defective_qty, defective_reason, etat_worker_name, etat_history, technique, attributes, etat, origin, infographe_id, serigraphe_id, photographer_id, orders!inner(id, order_no, date, due_date, notes, priority, archived, channel_id, created_by_account_id, customers(name), channels(name, color))")
+        .select("id, order_id, product_id, article_text, details, qty_detail, quantite, defective_qty, defective_reason, defective_worker_name, etat_worker_name, etat_history, technique, attributes, etat, origin, infographe_id, serigraphe_id, photographer_id, orders!inner(id, order_no, date, due_date, notes, priority, archived, channel_id, created_by_account_id, customers(name), channels(name, color))")
         .eq("orders.archived", false)
         .range(from, from + pageSize - 1);
       if (month !== "all") {
@@ -1047,7 +1047,12 @@ export default function DashboardPage() {
                   <div key={d.id} className="flex items-center justify-between gap-2 rounded-xl border border-orange-100 bg-orange-50/50 px-3 py-2 text-xs">
                     <div className="min-w-0">
                       <div className="truncate font-bold text-slate-800">{d.orders?.customers?.name} — {d.article_text}</div>
-                      {d.defective_reason && <div className="truncate text-[11px] text-orange-800">{d.defective_reason}</div>}
+                      {(d.defective_reason || d.defective_worker_name) && (
+                        <div className="truncate text-[11px] text-orange-800">
+                          {d.defective_reason ?? ""}
+                          {d.defective_worker_name ? `${d.defective_reason ? " • " : ""}👤 ${d.defective_worker_name}` : ""}
+                        </div>
+                      )}
                     </div>
                     <span className="shrink-0 rounded-lg bg-rose-600 px-2 py-0.5 font-mono text-[11px] font-extrabold text-white">
                       {fmtNum(d.defective_qty)}

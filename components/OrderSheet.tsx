@@ -413,6 +413,7 @@ export default function OrderSheet({ origin }: { origin: "impression" | "serigra
 
       <DefectiveModal
         line={defectiveTarget}
+        users={users}
         onClose={() => setDefectiveTarget(null)}
         onSave={saveDefective}
       />

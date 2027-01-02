@@ -234,9 +234,15 @@ export function downloadSummaryCsvReport(p: DashboardReportPayload) {
 
   if (p.defectiveList.length > 0) {
     rows.push(["11. سجل المنتجات الفاسدة / التالف"]);
-    rows.push(["الزبون", "المنتج", "الكمية الفاسدة", "السبب"]);
+    rows.push(["الزبون", "المنتج", "الكمية الفاسدة", "العامل المسؤول", "السبب"]);
     for (const d of p.defectiveList) {
-      rows.push([d.orders?.customers?.name ?? "—", d.article_text ?? "—", String(d.defective_qty ?? 0), d.defective_reason ?? "—"]);
+      rows.push([
+        d.orders?.customers?.name ?? "—",
+        d.article_text ?? "—",
+        String(d.defective_qty ?? 0),
+        d.defective_worker_name ?? "—",
+        d.defective_reason ?? "—",
+      ]);
     }
     rows.push([]);
   }
@@ -257,6 +263,7 @@ export function downloadSummaryCsvReport(p: DashboardReportPayload) {
     "الحالة (Etat)",
     "سجل العمال والمراحل",
     "الكمية الفاسدة",
+    "المسؤول عن التلف",
     "سبب التلف",
     "المصمم (Infographe)",
     "السيريغرافي",
@@ -280,6 +287,7 @@ export function downloadSummaryCsvReport(p: DashboardReportPayload) {
       ETAT_LABEL[l.etat as Etat] ?? l.etat ?? "—",
       formatStageWorkers(l),
       String(l.defective_qty ?? 0),
+      l.defective_worker_name ?? "—",
       l.defective_reason ?? "—",
       l.infographe_id ? userMap.get(l.infographe_id) ?? "—" : "—",
       l.serigraphe_id ? userMap.get(l.serigraphe_id) ?? "—" : "—",
@@ -390,7 +398,7 @@ export function openSummaryPrintReport(p: DashboardReportPayload) {
         <td>${escHtml(l.qty_detail && l.qty_detail !== "غير محدد" ? l.qty_detail : fmtNum(l.quantite))}</td>
         <td>${escHtml(l.technique ?? "—")}</td>
         <td><b>${escHtml(ETAT_LABEL[l.etat as Etat] ?? l.etat)}</b><br/><small>${escHtml(formatStageWorkers(l))}</small></td>
-        <td>${Number(l.defective_qty ?? 0) > 0 ? `${fmtNum(l.defective_qty)} (${escHtml(l.defective_reason ?? "")})` : "—"}</td>
+        <td>${Number(l.defective_qty ?? 0) > 0 ? `${fmtNum(l.defective_qty)} (${escHtml(l.defective_reason ?? "")}${l.defective_worker_name ? ` — 👤 ${escHtml(l.defective_worker_name)}` : ""})` : "—"}</td>
         <td>${escHtml(l.orders?.notes ?? "—")}</td>
       </tr>`).join("")}
     </tbody>

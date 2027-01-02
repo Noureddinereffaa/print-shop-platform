@@ -235,7 +235,9 @@ export default function OrdersCardsView({ sheet, visibleGroups }: { sheet: Order
                                     : "border-slate-200 bg-white text-slate-500")
                                 }
                               >
-                                {Number(r.defective_qty ?? 0) > 0 ? `⚠ فاسد: ${fmtNum(r.defective_qty)}` : "+ فاسد"}
+                                {Number(r.defective_qty ?? 0) > 0
+                                  ? `⚠ فاسد: ${fmtNum(r.defective_qty)}${r.defective_worker_name ? ` (${r.defective_worker_name})` : ""}`
+                                  : "+ فاسد"}
                               </button>
                             )}
                           </div>

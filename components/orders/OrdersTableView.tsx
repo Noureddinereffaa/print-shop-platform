@@ -479,10 +479,13 @@ export default function OrdersTableView({ sheet, visibleGroups }: { sheet: Order
                               type="button"
                               disabled={!canRecordDefective}
                               onClick={() => setDefectiveTarget(r)}
-                              className="mt-1 inline-flex w-full items-center justify-center rounded bg-rose-100 px-1 py-0.5 text-[9px] font-extrabold text-rose-700 hover:bg-rose-200 disabled:opacity-80"
-                              title={r.defective_reason ? `فاسد: ${r.defective_reason}` : "منتجات فاسدة"}
+                              className="mt-1 flex w-full flex-col items-center justify-center rounded bg-rose-100 px-1 py-0.5 text-[9px] font-extrabold text-rose-700 hover:bg-rose-200 disabled:opacity-80"
+                              title={[r.defective_reason ? `السبب: ${r.defective_reason}` : "", r.defective_worker_name ? `العامل: ${r.defective_worker_name}` : ""].filter(Boolean).join(" • ") || "منتجات فاسدة"}
                             >
-                              ⚠ فاسد: {fmtNum(r.defective_qty)}
+                              <span>⚠ فاسد: {fmtNum(r.defective_qty)}</span>
+                              {r.defective_worker_name && (
+                                <span className="max-w-full truncate text-[8px] font-bold text-rose-800">👤 {r.defective_worker_name}</span>
+                              )}
                             </button>
                           ) : canRecordDefective ? (
                             <button
