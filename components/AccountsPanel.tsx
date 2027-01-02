@@ -12,10 +12,12 @@ import {
 export default function AccountsPanel({
   channels,
   users,
+  userSpecialties = {},
   onFlash,
 }: {
   channels: any[];
   users: any[];
+  userSpecialties?: Record<string, string>;
   onFlash: (msg: string) => void;
 }) {
   const [accounts, setAccounts] = useState<any[]>([]);
@@ -309,7 +311,7 @@ export default function AccountsPanel({
                   >
                     <option value="">— اختيار حر من الفريق —</option>
                     {users.map((u) => (
-                      <option key={u.id} value={u.id}>{u.name} ({u.role})</option>
+                      <option key={u.id} value={u.id}>{u.name} ({userSpecialties[u.id] || u.role})</option>
                     ))}
                   </select>
                 </div>
@@ -493,7 +495,7 @@ export default function AccountsPanel({
               >
                 <option value="">— اختيار حر —</option>
                 {users.map((u) => (
-                  <option key={u.id} value={u.id}>{u.name} ({u.role})</option>
+                  <option key={u.id} value={u.id}>{u.name} ({userSpecialties[u.id] || u.role})</option>
                 ))}
               </select>
             </div>

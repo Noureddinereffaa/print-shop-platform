@@ -14,34 +14,37 @@ export default function AdminTeamSection({ ap }: { ap: AdminPanelController }) {
 
   const [newRoleOpen, setNewRoleOpen] = useState(false);
   const [newRoleLabel, setNewRoleLabel] = useState("");
-  const [newRoleBase, setNewRoleBase] = useState("serigraphe");
   const [savingRole, setSavingRole] = useState(false);
-  const [newSpecialtyLabel, setNewSpecialtyLabel] = useState("");
-  const [editSpecialtyLabel, setEditSpecialtyLabel] = useState("");
 
-  // قيمة القائمة الموحدة: "base:infographe" أو "custom:<id>"
+  // قيمة القائمة الموحدة للوظائف: "base:infographe" أو "custom:<id>"
   const [selectedRoleKey, setSelectedRoleKey] = useState<string>("base:infographe");
   const [editRoleKey, setEditRoleKey] = useState<string>("base:infographe");
 
-  const resolveRoleChoice = (key: string): { role: string; specialty: string | null } => {
+  const resolveJobChoice = (key: string): { dbRole: string; jobLabel: string | null } => {
     if (key.startsWith("custom:")) {
       const id = key.slice(7);
       const found = customRoles.find((r) => r.id === id);
-      if (found) return { role: found.baseRole, specialty: found.label };
+      if (found) return { dbRole: found.baseRole || "storekeeper", jobLabel: found.label };
     }
     if (key.startsWith("base:")) {
-      return { role: key.slice(5), specialty: null };
+      return { dbRole: key.slice(5), jobLabel: null };
     }
-    return { role: key, specialty: null };
+    return { dbRole: key, jobLabel: null };
   };
 
-  const saveNewCustomRole = async () => {
+  const saveNewJob = async () => {
     const label = newRoleLabel.trim();
     if (!label || savingRole) return;
+    const dup = customRoles.find((r) => r.label.toLowerCase() === label.toLowerCase()) ||
+      ROLES.find((r) => r.label.toLowerCase() === label.toLowerCase());
+    if (dup) {
+      onFlash("هذه الوظيفة موجودة بالفعل في القائمة");
+      return;
+    }
     setSavingRole(true);
     try {
-      const id = `role_${Date.now().toString(36)}`;
-      const next = [...customRoles, { id, label, baseRole: newRoleBase }];
+      const id = `job_${Date.now().toString(36)}`;
+      const next = [...customRoles, { id, label, baseRole: "storekeeper" }];
       const { error } = await supabase
         .from("settings")
         .upsert({ key: "custom_roles", value: { options: next } }, { onConflict: "key" });
@@ -51,19 +54,33 @@ export default function AdminTeamSection({ ap }: { ap: AdminPanelController }) {
       }
       setCustomRoles(next);
       setSelectedRoleKey(`custom:${id}`);
-      setNewUser({ ...newUser, role: newRoleBase });
-      setNewSpecialtyLabel(label);
+      setNewUser({ ...newUser, role: "storekeeper" });
       setNewRoleLabel("");
       setNewRoleOpen(false);
-      onFlash(`تمت إضافة التخصص "${label}" وربطه بالنظام ✓`);
+      onFlash(`تمت إضافة وظيفة "${label}" إلى القائمة ✓`);
     } finally {
       setSavingRole(false);
     }
   };
 
-  const persistUserSpecialty = async (userId: string, specialty: string | null) => {
+  const deleteCustomJob = async (id: string, label: string) => {
+    const next = customRoles.filter((r) => r.id !== id);
+    const { error } = await supabase
+      .from("settings")
+      .upsert({ key: "custom_roles", value: { options: next } }, { onConflict: "key" });
+    if (error) {
+      onFlash("خطأ: " + error.message);
+      return;
+    }
+    setCustomRoles(next);
+    if (selectedRoleKey === `custom:${id}`) setSelectedRoleKey("base:infographe");
+    if (editRoleKey === `custom:${id}`) setEditRoleKey("base:infographe");
+    onFlash(`تم حذف وظيفة "${label}" من القائمة ✓`);
+  };
+
+  const persistUserJob = async (userId: string, jobLabel: string | null) => {
     const next = { ...userSpecialties };
-    if (specialty) next[userId] = specialty;
+    if (jobLabel) next[userId] = jobLabel;
     else delete next[userId];
     setUserSpecialties(next);
     await supabase.from("settings").upsert({ key: "user_specialties", value: next }, { onConflict: "key" });
@@ -73,11 +90,33 @@ export default function AdminTeamSection({ ap }: { ap: AdminPanelController }) {
     <>
         <div className="grid gap-4 lg:grid-cols-3">
           <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm lg:col-span-2">
-            <div className="mb-3 text-sm font-extrabold text-slate-800">إدارة أعضاء الفريق ({users.length})</div>
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <div className="text-sm font-extrabold text-slate-800">إدارة أعضاء الفريق ({users.length})</div>
+              {customRoles.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1">
+                  {customRoles.map((cr) => (
+                    <span
+                      key={cr.id}
+                      className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-800"
+                    >
+                      <span>{cr.label}</span>
+                      <button
+                        type="button"
+                        onClick={() => deleteCustomJob(cr.id, cr.label)}
+                        className="text-indigo-400 hover:text-rose-600"
+                        title="حذف الوظيفة من القائمة"
+                      >
+                        ✕
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
             <div className="space-y-1.5">
               {users.map((u) => {
-                const customSpec = userSpecialties[u.id];
-                const baseLabel = ROLES.find((r) => r.id === u.role)?.label ?? u.role;
+                const customJob = userSpecialties[u.id];
+                const jobDisplay = customJob || (ROLES.find((r) => r.id === u.role)?.label ?? u.role);
                 return (
                 <div key={u.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50 px-3 py-2 text-xs">
                   {editUserId === u.id ? (
@@ -88,35 +127,26 @@ export default function AdminTeamSection({ ap }: { ap: AdminPanelController }) {
                         onChange={(e) => {
                           const k = e.target.value;
                           setEditRoleKey(k);
-                          const res = resolveRoleChoice(k);
-                          setEditUserForm({ ...editUserForm, role: res.role });
-                          setEditSpecialtyLabel(res.specialty ?? "");
+                          const res = resolveJobChoice(k);
+                          setEditUserForm({ ...editUserForm, role: res.dbRole });
                         }}
-                        className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs"
+                        className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs font-semibold"
                       >
-                        <optgroup label="الأدوار الأساسية">
-                          {ROLES.map((r) => <option key={r.id} value={`base:${r.id}`}>{r.label}</option>)}
-                        </optgroup>
-                        {customRoles.length > 0 && (
-                          <optgroup label="تخصصات مخصصة">
-                            {customRoles.map((cr) => (
-                              <option key={cr.id} value={`custom:${cr.id}`}>
-                                {cr.label} ({ROLES.find((r) => r.id === cr.baseRole)?.label ?? cr.baseRole})
-                              </option>
-                            ))}
-                          </optgroup>
-                        )}
+                        {ROLES.map((r) => <option key={r.id} value={`base:${r.id}`}>{r.label}</option>)}
+                        {customRoles.map((cr) => (
+                          <option key={cr.id} value={`custom:${cr.id}`}>{cr.label}</option>
+                        ))}
                       </select>
                       <input value={editUserForm.phone} onChange={(e) => setEditUserForm({ ...editUserForm, phone: e.target.value })} placeholder="هاتف واتساب" className="w-32 rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs" />
                       <button
                         onClick={async () => {
-                          const resolved = resolveRoleChoice(editRoleKey);
+                          const resolved = resolveJobChoice(editRoleKey);
                           await supabase.from("users").update({
                             name: editUserForm.name.trim(),
-                            role: resolved.role,
+                            role: resolved.dbRole,
                             phone: editUserForm.phone.trim() || null,
                           }).eq("id", u.id);
-                          await persistUserSpecialty(u.id, resolved.specialty ?? (editSpecialtyLabel.trim() || null));
+                          await persistUserJob(u.id, resolved.jobLabel);
                           setEditUserId(null);
                           onFlash("تم تحديث العضو ✓");
                           onReload();
@@ -131,15 +161,12 @@ export default function AdminTeamSection({ ap }: { ap: AdminPanelController }) {
                     <>
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="font-extrabold text-slate-800">{u.name}</span>
-                        {customSpec ? (
-                          <span className="rounded bg-indigo-100 px-2 py-0.5 text-[10px] font-bold text-indigo-800">
-                            {customSpec} • {baseLabel}
-                          </span>
-                        ) : (
-                          <span className="rounded bg-slate-200 px-2 py-0.5 text-[10px] font-bold text-slate-700">
-                            {baseLabel}
-                          </span>
-                        )}
+                        <span className={
+                          "rounded px-2 py-0.5 text-[10px] font-bold " +
+                          (customJob ? "bg-indigo-100 text-indigo-800" : "bg-slate-200 text-slate-700")
+                        }>
+                          {jobDisplay}
+                        </span>
                         {u.phone && <span className="font-mono text-[11px] text-slate-500">📱 {u.phone}</span>}
                       </div>
                       <div className="flex items-center gap-1.5">
@@ -147,11 +174,10 @@ export default function AdminTeamSection({ ap }: { ap: AdminPanelController }) {
                           onClick={() => {
                             setEditUserId(u.id);
                             setEditUserForm({ name: u.name, role: u.role, phone: u.phone ?? "" });
-                            const matchedCustom = customSpec
-                              ? customRoles.find((cr) => cr.label === customSpec)
+                            const matchedCustom = customJob
+                              ? customRoles.find((cr) => cr.label === customJob)
                               : null;
                             setEditRoleKey(matchedCustom ? `custom:${matchedCustom.id}` : `base:${u.role}`);
-                            setEditSpecialtyLabel(customSpec ?? "");
                           }}
                           className="rounded-lg border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-bold text-slate-600 hover:border-rose-400"
                         >
@@ -174,7 +200,7 @@ export default function AdminTeamSection({ ap }: { ap: AdminPanelController }) {
                             if (!res.ok) {
                               onFlash("خطأ: " + (data.error || "تعذر الحذف"));
                             } else {
-                              await persistUserSpecialty(u.id, null);
+                              await persistUserJob(u.id, null);
                               onFlash(`تم حذف العضو "${u.name}" ✓`);
                               onReload();
                             }
@@ -197,12 +223,12 @@ export default function AdminTeamSection({ ap }: { ap: AdminPanelController }) {
             onSubmit={async (e) => {
               e.preventDefault();
               if (!newUser.name.trim()) return;
-              const resolved = resolveRoleChoice(selectedRoleKey);
+              const resolved = resolveJobChoice(selectedRoleKey);
               const { data: inserted, error } = await supabase
                 .from("users")
                 .insert({
                   name: newUser.name.trim(),
-                  role: resolved.role,
+                  role: resolved.dbRole,
                   phone: newUser.phone.trim() || null,
                   active: true,
                 })
@@ -210,12 +236,11 @@ export default function AdminTeamSection({ ap }: { ap: AdminPanelController }) {
                 .single();
               if (error) onFlash("خطأ: " + error.message);
               else {
-                if (inserted?.id && (resolved.specialty || newSpecialtyLabel.trim())) {
-                  await persistUserSpecialty(inserted.id, resolved.specialty ?? newSpecialtyLabel.trim());
+                if (inserted?.id && resolved.jobLabel) {
+                  await persistUserJob(inserted.id, resolved.jobLabel);
                 }
                 setNewUser({ name: "", role: "infographe", phone: "" });
                 setSelectedRoleKey("base:infographe");
-                setNewSpecialtyLabel("");
                 onFlash("تمت إضافة عضو الفريق ✓");
                 onReload();
               }
@@ -232,71 +257,51 @@ export default function AdminTeamSection({ ap }: { ap: AdminPanelController }) {
                   onChange={(e) => {
                     const k = e.target.value;
                     setSelectedRoleKey(k);
-                    const res = resolveRoleChoice(k);
-                    setNewUser({ ...newUser, role: res.role });
-                    setNewSpecialtyLabel(res.specialty ?? "");
+                    const res = resolveJobChoice(k);
+                    setNewUser({ ...newUser, role: res.dbRole });
                   }}
                   className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold"
                 >
-                  <optgroup label="الأدوار الأساسية">
-                    {ROLES.map((r) => <option key={r.id} value={`base:${r.id}`}>{r.label}</option>)}
-                  </optgroup>
-                  {customRoles.length > 0 && (
-                    <optgroup label="تخصصات مخصصة">
-                      {customRoles.map((cr) => (
-                        <option key={cr.id} value={`custom:${cr.id}`}>
-                          {cr.label} ({ROLES.find((r) => r.id === cr.baseRole)?.label ?? cr.baseRole})
-                        </option>
-                      ))}
-                    </optgroup>
-                  )}
+                  {ROLES.map((r) => <option key={r.id} value={`base:${r.id}`}>{r.label}</option>)}
+                  {customRoles.map((cr) => (
+                    <option key={cr.id} value={`custom:${cr.id}`}>{cr.label}</option>
+                  ))}
                 </select>
                 <button
                   type="button"
                   onClick={() => setNewRoleOpen((v) => !v)}
                   className="shrink-0 rounded-xl border border-indigo-200 bg-indigo-50 px-2.5 py-2 text-[11px] font-extrabold text-indigo-700 hover:bg-indigo-100"
-                  title="إضافة تخصص جديد للقائمة"
+                  title="إضافة وظيفة جديدة للقائمة"
                 >
-                  + تخصص جديد
+                  + وظيفة جديدة
                 </button>
               </div>
 
               {newRoleOpen && (
-                <div className="space-y-2 rounded-xl border border-indigo-200 bg-indigo-50/70 p-2.5 text-[11px]">
-                  <div className="font-extrabold text-indigo-900">إضافة تخصص جديد وربطه بالنظام</div>
+                <div className="flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50/70 p-2 text-[11px]">
                   <input
+                    autoFocus
                     value={newRoleLabel}
                     onChange={(e) => setNewRoleLabel(e.target.value)}
-                    placeholder="اسم التخصص (مثال: تغليف، خياطة، تشطيب...)"
-                    className="w-full rounded-lg border border-indigo-200 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-indigo-500"
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        saveNewJob();
+                      } else if (e.key === "Escape") {
+                        setNewRoleOpen(false);
+                      }
+                    }}
+                    placeholder="اسم الوظيفة (مثال: خياط، تغليف، تشطيب...)"
+                    className="min-w-0 flex-1 rounded-lg border border-indigo-200 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-indigo-500"
                   />
-                  <div>
-                    <label className="mb-1 block text-[10px] font-bold text-indigo-800">الربط الوظيفي في المشروع:</label>
-                    <select
-                      value={newRoleBase}
-                      onChange={(e) => setNewRoleBase(e.target.value)}
-                      className="w-full rounded-lg border border-indigo-200 bg-white px-2 py-1.5 text-xs"
-                    >
-                      {ROLES.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}
-                    </select>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      disabled={savingRole || !newRoleLabel.trim()}
-                      onClick={saveNewCustomRole}
-                      className="flex-1 rounded-lg bg-indigo-600 py-1.5 text-[11px] font-extrabold text-white hover:bg-indigo-700 disabled:opacity-50"
-                    >
-                      {savingRole ? "جارٍ الحفظ..." : "حفظ التخصص"}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setNewRoleOpen(false)}
-                      className="rounded-lg px-2.5 py-1.5 text-[11px] font-bold text-slate-500 hover:bg-white"
-                    >
-                      إلغاء
-                    </button>
-                  </div>
+                  <button
+                    type="button"
+                    disabled={savingRole || !newRoleLabel.trim()}
+                    onClick={saveNewJob}
+                    className="shrink-0 rounded-lg bg-indigo-600 px-3 py-1.5 text-[11px] font-extrabold text-white hover:bg-indigo-700 disabled:opacity-50"
+                  >
+                    {savingRole ? "..." : "إضافة"}
+                  </button>
                 </div>
               )}
             </div>

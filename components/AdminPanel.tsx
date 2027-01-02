@@ -59,7 +59,7 @@ export default function AdminPanel({
 
       {/* ================= 0. حسابات الدخول PIN والصلاحيات ================= */}
       {sub === "accounts" && (
-        <AccountsPanel channels={channels} users={users} onFlash={onFlash} />
+        <AccountsPanel channels={channels} users={users} userSpecialties={ap.userSpecialties} onFlash={onFlash} />
       )}
 
       {sub === "lists" && <ListsSection ap={ap} />}
