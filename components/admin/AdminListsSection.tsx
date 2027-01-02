@@ -8,6 +8,8 @@ export default function AdminListsSection({ ap }: { ap: AdminPanelController }) 
     newChName, setNewChName, newChColor, setNewChColor,
     techList, saveSetting, newTech, setNewTech,
     envList, newEnv, setNewEnv,
+    sacFamilies, sacDims, sacColors,
+    newSacFamily, setNewSacFamily, newSacDim, setNewSacDim, newSacColor, setNewSacColor,
   } = ap;
 
   return (
@@ -123,6 +125,105 @@ export default function AdminListsSection({ ap }: { ap: AdminPanelController }) 
             >
               <input value={newEnv} onChange={(e) => setNewEnv(e.target.value)} placeholder="مورد / ورشة خارجية..." className="min-w-0 flex-1 rounded-xl border border-slate-200 px-2.5 py-1.5 text-xs" />
               <button className="rounded-xl bg-slate-900 px-3 py-1.5 text-xs font-bold text-white">إضافة</button>
+            </form>
+          </div>
+        </div>
+
+        {/* إعدادات خيارات Sérigraphie وربط المخزون (النوع، المقاس، لون المنتج) */}
+        <div className="mt-4 grid gap-4 lg:grid-cols-3">
+          {/* الأنواع */}
+          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+            <div className="mb-3 text-sm font-extrabold text-slate-800">أنواع الأكياس / المنتجات ({sacFamilies.length})</div>
+            <div className="mb-3 flex max-h-48 flex-wrap gap-1.5 overflow-y-auto">
+              {sacFamilies.map((f) => (
+                <span key={f} className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-bold text-indigo-800">
+                  {f}
+                  <button
+                    onClick={() => saveSetting("sac_families", { options: sacFamilies.filter((x) => x !== f) }, "أنواع المنتجات")}
+                    className="text-indigo-400 hover:text-rose-600"
+                    title="حذف"
+                  >
+                    ✕
+                  </button>
+                </span>
+              ))}
+            </div>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                const val = newSacFamily.trim();
+                if (!val || sacFamilies.includes(val)) return;
+                saveSetting("sac_families", { options: [...sacFamilies, val] }, "أنواع المنتجات");
+                setNewSacFamily("");
+              }}
+              className="flex gap-1.5"
+            >
+              <input value={newSacFamily} onChange={(e) => setNewSacFamily(e.target.value)} placeholder="نوع جديد (مثال: Cabas)..." className="min-w-0 flex-1 rounded-xl border border-slate-200 px-2.5 py-1.5 text-xs" />
+              <button className="rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white">إضافة</button>
+            </form>
+          </div>
+
+          {/* المقاسات */}
+          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+            <div className="mb-3 text-sm font-extrabold text-slate-800">المقاسات المتاحة ({sacDims.length})</div>
+            <div className="mb-3 flex max-h-48 flex-wrap gap-1.5 overflow-y-auto">
+              {sacDims.map((d) => (
+                <span key={d} className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-1 font-mono text-xs font-bold text-slate-700">
+                  {d}
+                  <button
+                    onClick={() => saveSetting("sac_dims", { options: sacDims.filter((x) => x !== d) }, "المقاسات")}
+                    className="text-slate-400 hover:text-rose-600"
+                    title="حذف"
+                  >
+                    ✕
+                  </button>
+                </span>
+              ))}
+            </div>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                const val = newSacDim.trim();
+                if (!val || sacDims.includes(val)) return;
+                saveSetting("sac_dims", { options: [...sacDims, val] }, "المقاسات");
+                setNewSacDim("");
+              }}
+              className="flex gap-1.5"
+            >
+              <input value={newSacDim} onChange={(e) => setNewSacDim(e.target.value)} placeholder="مقاس جديد (مثال: 60*80)..." className="min-w-0 flex-1 rounded-xl border border-slate-200 px-2.5 py-1.5 text-xs" />
+              <button className="rounded-xl bg-slate-900 px-3 py-1.5 text-xs font-bold text-white">إضافة</button>
+            </form>
+          </div>
+
+          {/* ألوان المنتجات */}
+          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+            <div className="mb-3 text-sm font-extrabold text-slate-800">ألوان المنتجات ({sacColors.length})</div>
+            <div className="mb-3 flex max-h-48 flex-wrap gap-1.5 overflow-y-auto">
+              {sacColors.map((c) => (
+                <span key={c} className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-800">
+                  {c}
+                  <button
+                    onClick={() => saveSetting("sac_colors", { options: sacColors.filter((x) => x !== c) }, "ألوان المنتجات")}
+                    className="text-emerald-400 hover:text-rose-600"
+                    title="حذف"
+                  >
+                    ✕
+                  </button>
+                </span>
+              ))}
+            </div>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                const val = newSacColor.trim();
+                if (!val || sacColors.includes(val)) return;
+                saveSetting("sac_colors", { options: [...sacColors, val] }, "ألوان المنتجات");
+                setNewSacColor("");
+              }}
+              className="flex gap-1.5"
+            >
+              <input value={newSacColor} onChange={(e) => setNewSacColor(e.target.value)} placeholder="لون جديد (مثال: doré)..." className="min-w-0 flex-1 rounded-xl border border-slate-200 px-2.5 py-1.5 text-xs" />
+              <button className="rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white">إضافة</button>
             </form>
           </div>
         </div>

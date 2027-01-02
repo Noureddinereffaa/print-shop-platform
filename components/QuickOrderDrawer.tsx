@@ -116,6 +116,9 @@ export default function QuickOrderDrawer({
   const [users, setUsers] = useState<any[]>([]);
   const [envOptions, setEnvOptions] = useState<string[]>(ENVOYER_POUR_DEFAULT);
   const [techOptions, setTechOptions] = useState<string[]>([...TECHNIQUES]);
+  const [sacFamilies, setSacFamilies] = useState<string[]>([...SAC_FAMILIES]);
+  const [sacDims, setSacDims] = useState<string[]>([...SAC_DIMS]);
+  const [sacColors, setSacColors] = useState<string[]>([...SAC_COLORS]);
   const [stockItems, setStockItems] = useState<StockRow[]>([]);
   const [bomCache, setBomCache] = useState<BomCatalogCache | null>(null);
   const [cats, setCats] = useState<{ name: string; count: number }[]>([]);
@@ -192,12 +195,15 @@ export default function QuickOrderDrawer({
     setSavedBanner("");
 
     (async () => {
-      const [u, ch, us, stEnv, stTech, prods, stItems, bCache] = await Promise.all([
+      const [u, ch, us, stEnv, stTech, stFam, stDim, stCol, prods, stItems, bCache] = await Promise.all([
         getMe(),
         supabase.from("channels").select("*").eq("active", true).order("name"),
         supabase.from("users").select("id, name, role").eq("active", true).order("name"),
         supabase.from("settings").select("value").eq("key", "envoyer_pour").maybeSingle(),
         supabase.from("settings").select("value").eq("key", "techniques").maybeSingle(),
+        supabase.from("settings").select("value").eq("key", "sac_families").maybeSingle(),
+        supabase.from("settings").select("value").eq("key", "sac_dims").maybeSingle(),
+        supabase.from("settings").select("value").eq("key", "sac_colors").maybeSingle(),
         supabase.from("products").select("category"),
         loadStockWithBalances(),
         loadBomCatalogCache(),
@@ -210,7 +216,7 @@ export default function QuickOrderDrawer({
           : null;
       const chList = (ch.data ?? []).filter((c: any) => !allowed || allowed.includes(c.id));
       setChannels(chList);
-      if (chList.length) {
+      if (!editOrder && chList.length) {
         const pref =
           origin === "serigraphie"
             ? chList.find((c: any) => c.name === "Service Sérigraphie")
@@ -220,6 +226,9 @@ export default function QuickOrderDrawer({
       setUsers(us.data ?? []);
       if (stEnv.data?.value?.options) setEnvOptions(stEnv.data.value.options);
       if (stTech.data?.value?.options) setTechOptions(stTech.data.value.options);
+      if (Array.isArray(stFam.data?.value?.options)) setSacFamilies(stFam.data.value.options);
+      if (Array.isArray(stDim.data?.value?.options)) setSacDims(stDim.data.value.options);
+      if (Array.isArray(stCol.data?.value?.options)) setSacColors(stCol.data.value.options);
       setStockItems(stItems);
 
       const map = new Map<string, number>();
@@ -972,15 +981,15 @@ export default function QuickOrderDrawer({
                       <div className="flex flex-wrap items-center gap-1.5">
                         <select value={l.sac_family} onChange={(e) => setLine(i, { sac_family: e.target.value })} className="rounded border border-amber-200 bg-white px-1.5 py-0.5">
                           <option value="">النوع</option>
-                          {SAC_FAMILIES.map((f) => <option key={f} value={f}>{f}</option>)}
+                          {sacFamilies.map((f) => <option key={f} value={f}>{f}</option>)}
                         </select>
                         <select value={l.sac_dim} onChange={(e) => setLine(i, { sac_dim: e.target.value })} className="rounded border border-amber-200 bg-white px-1.5 py-0.5">
                           <option value="">المقاس</option>
-                          {SAC_DIMS.map((d) => <option key={d} value={d}>{d}</option>)}
+                          {sacDims.map((d) => <option key={d} value={d}>{d}</option>)}
                         </select>
                         <select value={l.sac_color} onChange={(e) => setLine(i, { sac_color: e.target.value })} className="rounded border border-amber-200 bg-white px-1.5 py-0.5">
                           <option value="">لون المنتج</option>
-                          {SAC_COLORS.map((c) => <option key={c} value={c}>{c}</option>)}
+                          {sacColors.map((c) => <option key={c} value={c}>{c}</option>)}
                         </select>
                         <label className="flex items-center gap-1 rounded border border-amber-200 bg-white px-1.5 py-0.5 font-semibold">
                           <input type="checkbox" checked={l.sac_rv} onChange={(e) => setLine(i, { sac_rv: e.target.checked })} />

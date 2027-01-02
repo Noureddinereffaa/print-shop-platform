@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { StockRow } from "@/lib/shop";
+import { SAC_COLORS, SAC_DIMS, SAC_FAMILIES, StockRow } from "@/lib/shop";
 
 export function useAdminPanel(props: {
   me: any | null;
@@ -43,8 +43,14 @@ export function useAdminPanel(props: {
   });
   const [techList, setTechList] = useState<string[]>([]);
   const [envList, setEnvList] = useState<string[]>([]);
+  const [sacFamilies, setSacFamilies] = useState<string[]>([...SAC_FAMILIES]);
+  const [sacDims, setSacDims] = useState<string[]>([...SAC_DIMS]);
+  const [sacColors, setSacColors] = useState<string[]>([...SAC_COLORS]);
   const [newTech, setNewTech] = useState("");
   const [newEnv, setNewEnv] = useState("");
+  const [newSacFamily, setNewSacFamily] = useState("");
+  const [newSacDim, setNewSacDim] = useState("");
+  const [newSacColor, setNewSacColor] = useState("");
   const [newPhone, setNewPhone] = useState("");
 
   // Channels
@@ -101,6 +107,9 @@ export function useAdminPanel(props: {
       if (s.key === "notify") setNotifyCfg({ notify_on: [], whatsapp_phones: [], ...(s.value ?? {}) });
       if (s.key === "techniques") setTechList(s.value?.options ?? []);
       if (s.key === "envoyer_pour") setEnvList(s.value?.options ?? []);
+      if (s.key === "sac_families" && Array.isArray(s.value?.options)) setSacFamilies(s.value.options);
+      if (s.key === "sac_dims" && Array.isArray(s.value?.options)) setSacDims(s.value.options);
+      if (s.key === "sac_colors" && Array.isArray(s.value?.options)) setSacColors(s.value.options);
     }
     setArchivedOrders(arch ?? []);
 
@@ -206,7 +215,8 @@ export function useAdminPanel(props: {
     sub, setSub, isManager,
     me, channels, users, stock, products, auditLogs, onReload, onFlash,
     shopCfg, setShopCfg, orderCfg, setOrderCfg, stockCfg, setStockCfg, notifyCfg, setNotifyCfg,
-    techList, envList, newTech, setNewTech, newEnv, setNewEnv, newPhone, setNewPhone,
+    techList, envList, sacFamilies, sacDims, sacColors,
+    newTech, setNewTech, newEnv, setNewEnv, newSacFamily, setNewSacFamily, newSacDim, setNewSacDim, newSacColor, setNewSacColor, newPhone, setNewPhone,
     newChName, setNewChName, newChColor, setNewChColor,
     newUser, setNewUser, editUserId, setEditUserId, editUserForm, setEditUserForm,
     prodSearch, setProdSearch, prodTechFilter, setProdTechFilter, prodCatFilter, setProdCatFilter,
