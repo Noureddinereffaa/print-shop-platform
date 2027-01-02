@@ -162,6 +162,20 @@ export const REMARQUE_PRESETS = [
 export const SAC_FAMILIES = ["Plastique", "Rigide", "TNT", "Kraft", "Expédition", "ZIP", "Pochette"];
 export const SAC_DIMS = ["11*17", "14*16", "17*24", "18*22", "19*23", "20*25", "20*30", "22*30", "24*28", "25*35", "25*37", "28*32", "28*33", "30*40", "32*45", "35*45", "35*50", "37*25", "40*50", "43*45", "45*33", "45*60", "50*60", "58*44"];
 export const SAC_COLORS = ["blanc", "noir", "marron", "vert", "rose", "bleu", "beige"];
+export const PRINT_INK_COLORS: { name: string; hex: string }[] = [
+  { name: "Noir", hex: "#0f172a" },
+  { name: "Blanc", hex: "#ffffff" },
+  { name: "Rouge", hex: "#dc2626" },
+  { name: "Bleu", hex: "#2563eb" },
+  { name: "Vert", hex: "#16a34a" },
+  { name: "Jaune", hex: "#eab308" },
+  { name: "Orange", hex: "#f97316" },
+  { name: "Rose", hex: "#ec4899" },
+  { name: "Violet", hex: "#9333ea" },
+  { name: "Marron", hex: "#78350f" },
+  { name: "Or", hex: "#ca8a04" },
+  { name: "Argent", hex: "#94a3b8" },
+];
 
 export const MONTH_NAMES: Record<string, string> = {
   "01": "Janvier",

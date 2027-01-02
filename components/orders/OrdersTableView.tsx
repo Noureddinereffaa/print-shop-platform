@@ -399,6 +399,11 @@ export default function OrdersTableView({ sheet, visibleGroups }: { sheet: Order
                                       {r.details}
                                     </span>
                                   )}
+                                  {Array.isArray(r.attributes?.sac?.print_colors) && r.attributes.sac.print_colors.length > 0 && (
+                                    <span className="mr-1.5 inline-block rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-900">
+                                      🎨 {r.attributes.sac.print_colors.join(" + ")}
+                                    </span>
+                                  )}
                                 </div>
                               )}
                             </div>
